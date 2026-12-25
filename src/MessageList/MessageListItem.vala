@@ -686,6 +686,20 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
         return yield web_view.get_body_html ();
     }
 
+    // Who wrote the message, when and what it says, as plain text for the Ask panel. Empty until the message has loaded.
+    public async string get_text_for_model () {
+        if (!loaded) {
+            return "";
+        }
+
+        var html = yield web_view.get_body_html ();
+        var date = new DateTime.from_unix_local (message_info.date_received != 0 ? message_info.date_received : message_info.date_sent);
+        return "From: %s\nDate: %s\nSubject: %s\n\n%s".printf (
+            message_info.from ?? "", date.format ("%x %R"), message_info.subject ?? "",
+            html != null ? Utils.html_to_text (html) : ""
+        );
+    }
+
     private void show_attachment (Camel.MimePart mime_part) {
         var dialog = new Granite.MessageDialog (
             _("Trust and open “%s”?").printf (mime_part.get_filename ()),
