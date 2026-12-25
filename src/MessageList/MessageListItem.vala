@@ -30,8 +30,10 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
     private Gtk.InfoBar blocked_images_infobar;
     private Gtk.Revealer secondary_revealer;
     private Gtk.Stack header_stack;
-    private Gtk.StyleContext style_context;
-    private Hdy.Avatar avatar;
+    private Adw.Avatar avatar;
+    private Gtk.Button starred_button;
+    private Camel.MimePart? calendar_part = null;
+    private string? image_sender = null;
     private Gtk.FlowBox attachment_bar = null;
     private File? temp_dir = null;
 
@@ -54,9 +56,9 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
                     get_message.begin ();
                     message_loaded = true;
                 }
-                style_context.remove_class ("collapsed");
+                remove_css_class ("collapsed");
             } else {
-                style_context.add_class ("collapsed");
+                add_css_class ("collapsed");
             }
         }
     }
@@ -81,8 +83,10 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
     construct {
         loading_cancellable = new GLib.Cancellable ();
 
-        style_context = get_style_context ();
-        style_context.add_class (Granite.STYLE_CLASS_CARD);
+        add_css_class (Granite.CssClass.CARD);
+        // Keep what is inside within the card's round corners
+        overflow = HIDDEN;
+        activatable = false;
 
         unowned string? parsed_address;
         unowned string? parsed_name;
@@ -95,7 +99,7 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
             parsed_name = parsed_address;
         }
 
-        avatar = new Hdy.Avatar (48, parsed_name, true) {
+        avatar = new Adw.Avatar (48, parsed_name, true) {
             valign = Gtk.Align.START
         };
 
@@ -103,19 +107,19 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
             halign = END,
             valign = START
         };
-        from_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        from_label.add_css_class (Granite.CssClass.DIM);
 
         var to_label = new Gtk.Label (_("To:")) {
             halign = END,
             valign = START
         };
-        to_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        to_label.add_css_class (Granite.CssClass.DIM);
 
         var subject_label = new Gtk.Label (_("Subject:")) {
             halign = END,
             valign = START
         };
-        subject_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        subject_label.add_css_class (Granite.CssClass.DIM);
 
         var from_val_label = new Gtk.Label (message_info.from) {
             wrap = true,
@@ -149,7 +153,7 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
                 halign = END,
                 valign = START
             };
-            cc_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+            cc_label.add_css_class (Granite.CssClass.DIM);
 
             var cc_val_label = new Gtk.Label (cc_info) {
                 wrap = true,
@@ -175,7 +179,6 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
         };
         header_stack.add_named (fields_grid, "large");
         header_stack.add_named (small_fields_grid, "small");
-        header_stack.show_all ();
 
         var relevant_timestamp = message_info.date_received;
         if (relevant_timestamp == 0) {
@@ -188,23 +191,11 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
 
         ///TRANSLATORS: The first %s represents the date and the second %s the time of the message (either when it was received or sent)
         var datetime_label = new Gtk.Label (new DateTime.from_unix_utc (relevant_timestamp).to_local ().format (_("%s at %s").printf (date_format, time_format)));
-        datetime_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        datetime_label.add_css_class (Granite.CssClass.DIM);
 
-        var starred_icon = new Gtk.Image ();
-        starred_icon.icon_size = Gtk.IconSize.MENU;
-
-        if (Camel.MessageFlags.FLAGGED in (int) message_info.flags) {
-            starred_icon.icon_name = "starred-symbolic";
-            starred_icon.tooltip_text = _("Unstar message");
-        } else {
-            starred_icon.icon_name = "non-starred-symbolic";
-            starred_icon.tooltip_text = _("Star message");
-        }
-
-        var starred_button = new Gtk.Button () {
-            child = starred_icon
-        };
-        starred_button.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
+        starred_button = new Gtk.Button ();
+        starred_button.add_css_class (Granite.STYLE_CLASS_FLAT);
+        update_starred_button (Camel.MessageFlags.FLAGGED in (int) message_info.flags);
 
         var upper_section = new Menu ();
         upper_section.append (_("Reply"), Action.print_detailed_name (
@@ -227,15 +218,16 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
         actions_menu.append_section (null, lower_section);
 
         var actions_menu_button = new Gtk.MenuButton () {
-            image = new Gtk.Image.from_icon_name ("view-more-symbolic", Gtk.IconSize.MENU),
+            icon_name = "view-more-symbolic",
+            has_frame = false,
             tooltip_text = _("More"),
             margin_top = 6,
             valign = START,
             halign = END,
-            menu_model = actions_menu,
-            use_popover = false
+            menu_model = actions_menu
         };
-        actions_menu_button.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
+        actions_menu_button.popover.has_arrow = false;
+        actions_menu_button.popover.halign = START;
 
         var action_grid = new Gtk.Grid () {
             column_spacing = 3,
@@ -258,11 +250,10 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
         header.attach (header_stack, 1, 0, 1, 3);
         header.attach (action_grid, 2, 0);
 
-        var header_event_box = new Gtk.EventBox ();
-        header_event_box.events |= Gdk.EventMask.ENTER_NOTIFY_MASK;
-        header_event_box.events |= Gdk.EventMask.LEAVE_NOTIFY_MASK;
-        header_event_box.events |= Gdk.EventMask.BUTTON_RELEASE_MASK;
-        header_event_box.add (header);
+        // Holds the header's margins too, so the whole top of the card can be clicked
+        var header_box = new Gtk.Box (VERTICAL, 0);
+        header_box.set_cursor_from_name ("pointer");
+        header_box.append (header);
 
         var separator = new Gtk.Separator (Gtk.Orientation.HORIZONTAL) {
             hexpand = true
@@ -279,12 +270,15 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
             revealed = false
         };
         calendar_info_bar.add_button (_("Open in Calendar"), 1);
-        calendar_info_bar.get_style_context ().add_class (Gtk.STYLE_CLASS_FRAME);
+        calendar_info_bar.add_css_class ("frame");
 
-        var calendar_info_bar_content = calendar_info_bar.get_content_area ();
-        calendar_info_bar_content.add (new Gtk.Image.from_icon_name ("x-office-calendar", LARGE_TOOLBAR));
-        calendar_info_bar_content.add (new Gtk.Label (_("This message contains a Calendar Event.")));
-        calendar_info_bar_content.show_all ();
+        var calendar_icon = new Gtk.Image.from_icon_name ("x-office-calendar") {
+            pixel_size = 24
+        };
+        calendar_info_bar.add_child (calendar_icon);
+        calendar_info_bar.add_child (new Gtk.Label (_("This message contains a Calendar Event.")));
+        ((Gtk.Box) calendar_icon.parent).spacing = 16;
+        calendar_info_bar.response.connect (on_calendar_response);
 
         blocked_images_infobar = new Gtk.InfoBar () {
             margin_top = 12,
@@ -294,15 +288,13 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
             message_type = WARNING,
             revealed = false
         };
-        blocked_images_infobar.add_button (_("Show Images"), 1);
+        var show_images_button = blocked_images_infobar.add_button (_("Show Images"), 1);
         blocked_images_infobar.add_button (_("Always Show from Sender"), 2);
-        blocked_images_infobar.get_style_context ().add_class (Gtk.STYLE_CLASS_FRAME);
+        blocked_images_infobar.add_css_class ("frame");
+        blocked_images_infobar.add_child (new Gtk.Label (_("This message contains remote images.")));
 
-        var infobar_content = blocked_images_infobar.get_content_area ();
-        infobar_content.add (new Gtk.Label (_("This message contains remote images.")));
-        infobar_content.show_all ();
-
-        ((Gtk.Box) blocked_images_infobar.get_action_area ()).orientation = Gtk.Orientation.VERTICAL;
+        // The buttons sit one above the other
+        ((Gtk.Box) show_images_button.parent).orientation = VERTICAL;
 
         web_view = new Mail.WebView () {
             margin_top = 12,
@@ -313,15 +305,14 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
         };
         web_view.mouse_target_changed.connect (on_mouse_target_changed);
         web_view.context_menu.connect (on_webview_context_menu);
-        web_view.load_finished.connect (() => {
-            loaded = true;
-        });
+        web_view.load_finished.connect (on_load_finished);
+
 
         var secondary_box = new Gtk.Box (VERTICAL, 0);
-        secondary_box.add (separator);
-        secondary_box.add (calendar_info_bar);
-        secondary_box.add (blocked_images_infobar);
-        secondary_box.add (web_view);
+        secondary_box.append (separator);
+        secondary_box.append (calendar_info_bar);
+        secondary_box.append (blocked_images_infobar);
+        secondary_box.append (web_view);
 
         secondary_revealer = new Gtk.Revealer () {
             child = secondary_box,
@@ -332,11 +323,11 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
             hexpand = true,
             vexpand = true
         };
-        base_box.add (header_event_box);
-        base_box.add (secondary_revealer);
+        base_box.append (header_box);
+        base_box.append (secondary_revealer);
 
         if (Camel.MessageFlags.ATTACHMENTS in (int) message_info.flags) {
-            var attachment_icon = new Gtk.Image.from_icon_name ("mail-attachment-symbolic", Gtk.IconSize.MENU);
+            var attachment_icon = new Gtk.Image.from_icon_name ("mail-attachment-symbolic");
             attachment_icon.margin_start = 6;
             attachment_icon.tooltip_text = _("This message contains one or more attachments");
             action_grid.attach (attachment_icon, 1, 0);
@@ -345,69 +336,84 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
                 hexpand = true,
                 homogeneous = true
             };
-            attachment_bar.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
-            attachment_bar.get_style_context ().add_class ("bottom-toolbar");
-            secondary_box.add (attachment_bar);
+            attachment_bar.add_css_class (Granite.STYLE_CLASS_FLAT);
+            attachment_bar.add_css_class ("bottom-toolbar");
+            secondary_box.append (attachment_bar);
         }
 
         child = base_box;
         expanded = false;
-        show_all ();
 
         if (GLib.NetworkMonitor.get_default ().network_available) {
             get_gravatar.begin (parsed_address, (obj, res) => {
                 FileIcon? file_icon = get_gravatar.end (res);
-                avatar.set_loadable_icon (file_icon);
+                set_avatar_image (file_icon);
             });
         }
 
-        header_event_box.enter_notify_event.connect ((event) => {
-            if (event.detail != Gdk.NotifyType.INFERIOR) {
-                var window = header_event_box.get_window ();
-                var cursor = new Gdk.Cursor.from_name (window.get_display (), "pointer");
-                window.set_cursor (cursor);
-            }
-        });
+        // Signals of this row's children go to methods: a lambda using a local would keep the row alive for ever
+        var click_gesture = new Gtk.GestureClick ();
+        click_gesture.released.connect (on_header_released);
+        header_box.add_controller (click_gesture);
 
-        header_event_box.leave_notify_event.connect ((event) => {
-            if (event.detail != Gdk.NotifyType.INFERIOR) {
-                header_event_box.get_window ().set_cursor (null);
-            }
-        });
+        // Rows are taken off the list when another conversation is shown
+        unrealize.connect (on_unrealize);
 
-        var click_gesture = new Gtk.GestureMultiPress (header_event_box);
+        starred_button.clicked.connect (on_starred_clicked);
+        web_view.image_load_blocked.connect (on_image_load_blocked);
+        web_view.link_activated.connect (on_link_activated);
+    }
 
-        click_gesture.released.connect (() => {
-            expanded = !expanded;
-            click_gesture.set_state (CLAIMED);
-        });
+    private void set_avatar_image (FileIcon? file_icon) {
+        if (file_icon == null) {
+            return;
+        }
 
-        destroy.connect (() => {
-            loading_cancellable.cancel ();
-        });
+        try {
+            avatar.custom_image = Gdk.Texture.from_file (file_icon.file);
+        } catch (Error e) {
+            debug ("Could not load the avatar: %s", e.message);
+        }
+    }
 
-        starred_button.clicked.connect (() => {
-            if (Camel.MessageFlags.FLAGGED in (int) message_info.flags) {
-                message_info.set_flags (Camel.MessageFlags.FLAGGED, 0);
-                starred_icon.icon_name = "non-starred-symbolic";
-                starred_icon.tooltip_text = _("Star message");
-            } else {
-                message_info.set_flags (Camel.MessageFlags.FLAGGED, ~0);
-                starred_icon.icon_name = "starred-symbolic";
-                starred_icon.tooltip_text = _("Unstar message");
-            }
-        });
+    private void on_header_released (Gtk.GestureClick gesture, int n_press, double x, double y) {
+        expanded = !expanded;
+        gesture.set_state (CLAIMED);
+    }
 
-        web_view.image_load_blocked.connect (() => {
-            blocked_images_infobar.revealed = true;
-        });
-        web_view.link_activated.connect ((uri) => {
-            try {
-                AppInfo.launch_default_for_uri (uri, null);
-            } catch (Error e) {
-                warning ("Failed to open link: %s", e.message);
-            }
-        });
+    private void on_unrealize () {
+        loading_cancellable.cancel ();
+    }
+
+    private void on_load_finished () {
+        loaded = true;
+    }
+
+    private void update_starred_button (bool starred) {
+        starred_button.icon_name = starred ? "starred-symbolic" : "non-starred-symbolic";
+        starred_button.tooltip_text = starred ? _("Unstar message") : _("Star message");
+    }
+
+    private void on_starred_clicked () {
+        if (Camel.MessageFlags.FLAGGED in (int) message_info.flags) {
+            message_info.set_flags (Camel.MessageFlags.FLAGGED, 0);
+            update_starred_button (false);
+        } else {
+            message_info.set_flags (Camel.MessageFlags.FLAGGED, ~0);
+            update_starred_button (true);
+        }
+    }
+
+    private void on_image_load_blocked () {
+        blocked_images_infobar.revealed = true;
+    }
+
+    private void on_link_activated (string uri) {
+        try {
+            AppInfo.launch_default_for_uri (uri, null);
+        } catch (Error e) {
+            warning ("Failed to open link: %s", e.message);
+        }
     }
 
     public void print () {
@@ -433,7 +439,7 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
             /* @TODO: include header fields in printed output */
             var print_operation = new WebKit.PrintOperation (web_view);
             print_operation.set_print_settings (settings);
-            print_operation.run_dialog ((Gtk.ApplicationWindow) get_toplevel ());
+            print_operation.run_dialog ((Gtk.Window) get_root ());
         } catch (Error e) {
             var print_error_dialog = new Granite.MessageDialog.with_image_from_icon_name (
                 _("Unable to print email"),
@@ -441,7 +447,7 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
                 "printer"
             ) {
                 badge_icon = new ThemedIcon ("dialog-error"),
-                transient_for = (Gtk.Window) get_toplevel ()
+                transient_for = (Gtk.Window) get_root ()
             };
             print_error_dialog.show_error_details (e.message);
             print_error_dialog.present ();
@@ -458,7 +464,7 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
         }
     }
 
-    private bool on_webview_context_menu (WebKit.ContextMenu menu, Gdk.Event event, WebKit.HitTestResult hit_test) {
+    private bool on_webview_context_menu (WebKit.ContextMenu menu, WebKit.HitTestResult hit_test) {
         WebKit.ContextMenu new_context_menu = new WebKit.ContextMenu ();
 
         for (int i = 0; i < menu.get_n_items (); i++) {
@@ -488,7 +494,7 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
         /* GLib.File.new_for_uri seemingly doesn't support https */
         var uri = "http://www.gravatar.com/avatar/%s?d=404&s=%d".printf (
             Checksum.compute_for_string (ChecksumType.MD5, address.strip ().down ()),
-            avatar.size * get_style_context ().get_scale ()
+            avatar.size * scale_factor
         );
         var server_file = File.new_for_uri (uri);
         var path = Path.build_filename (Environment.get_tmp_dir (), server_file.get_basename ());
@@ -534,23 +540,27 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
                 web_view.load_images ();
             }
 
-            blocked_images_infobar.response.connect ((id) => {
-                if (id == 2) {
-                    if (!(sender in whitelist)) {
-                        whitelist += sender;
-                        settings.set_strv ("remote-images-whitelist", whitelist);
-                    }
-                }
-
-                web_view.load_images ();
-                blocked_images_infobar.revealed = false;
-            });
+            image_sender = sender;
+            blocked_images_infobar.response.connect (on_blocked_images_response);
         }
 
         if (message != null) {
             mime_message = message;
             yield open_message (message);
         }
+    }
+
+    private void on_blocked_images_response (int id) {
+        if (id == 2) {
+            var whitelist = settings.get_strv ("remote-images-whitelist");
+            if (!(image_sender in whitelist)) {
+                whitelist += image_sender;
+                settings.set_strv ("remote-images-whitelist", whitelist);
+            }
+        }
+
+        web_view.load_images ();
+        blocked_images_infobar.revealed = false;
     }
 
     private async void open_message (Camel.MimeMessage message) {
@@ -589,11 +599,11 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
                     yield handle_inline_mime (part);
                 } else if (part.get_content_disposition ().is_attachment (part.get_content_type ())) {
                     var button = new AttachmentButton (part, loading_cancellable);
-                    button.activate.connect (() => show_attachment (button.mime_part));
-                    attachment_bar.add (button);
+                    button.activate.connect (on_attachment_activate);
+                    attachment_bar.append (button);
 
                     if (part.get_mime_type () == "text/calendar" && !calendar_info_bar.revealed) {
-                        calendar_info_bar.response.connect (() => show_attachment (part));
+                        calendar_part = part;
                         calendar_info_bar.revealed = true;
                     }
                 }
@@ -605,6 +615,16 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
             }
         } else {
             yield handle_text_mime (mime_content);
+        }
+    }
+
+    private void on_attachment_activate (Gtk.FlowBoxChild child) {
+        show_attachment (((AttachmentButton) child).mime_part);
+    }
+
+    private void on_calendar_response (int id) {
+        if (calendar_part != null) {
+            show_attachment (calendar_part);
         }
     }
 
@@ -707,11 +727,11 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
             new ThemedIcon ("dialog-warning"),
             Gtk.ButtonsType.CANCEL
         ) {
-            transient_for = (Gtk.Window) get_toplevel ()
+            transient_for = (Gtk.Window) get_root ()
         };
 
         var open_button = dialog.add_button (_("Open Anyway"), Gtk.ResponseType.OK);
-        open_button.get_style_context ().add_class (Gtk.STYLE_CLASS_DESTRUCTIVE_ACTION);
+        open_button.add_css_class (Granite.CssClass.DESTRUCTIVE);
 
         dialog.present ();
         dialog.response.connect ((response_id) => {

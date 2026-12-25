@@ -11,11 +11,14 @@ public class Mail.FolderList : Gtk.Box {
     public const string ACTION_GROUP_PREFIX = "folder-list";
     public const string ACTION_PREFIX = ACTION_GROUP_PREFIX + ".";
     public const string ACTION_EDIT_ALIASES = "edit-alises";
+    public const string ACTION_REFRESH_FOLDER = "refresh-folder";
+    public const string ACTION_RENAME_FOLDER = "rename-folder";
 
-    public Hdy.HeaderBar header_bar { get; private set; }
+    public Gtk.HeaderBar header_bar { get; private set; }
 
-    private Mail.SourceList source_list;
+    private Marble.SourceList source_list;
     private Mail.SessionItemModel session_source_item;
+    private Gee.HashMap<string, AccountItemModel> account_items = new Gee.HashMap<string, AccountItemModel> ();
     private static GLib.Settings settings;
 
     static construct {
@@ -25,32 +28,31 @@ public class Mail.FolderList : Gtk.Box {
     construct {
         var application_instance = (Gtk.Application) GLib.Application.get_default ();
 
-        var compose_button = new Gtk.Button.from_icon_name ("mail-message-new", Gtk.IconSize.LARGE_TOOLBAR) {
+        var compose_button = new Gtk.Button.from_icon_name ("mail-message-new") {
             action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_COMPOSE_MESSAGE,
             halign = START
         };
+        compose_button.add_css_class (Granite.STYLE_CLASS_LARGE_ICONS);
         compose_button.tooltip_markup = Granite.markup_accel_tooltip (
             application_instance.get_accels_for_action (compose_button.action_name),
             _("Compose new message")
         );
 
-        header_bar = new Hdy.HeaderBar () {
-            show_close_button = true
+        header_bar = new Gtk.HeaderBar () {
+            title_widget = new Gtk.Label (""),
+            decoration_layout = "close:"
         };
         header_bar.pack_end (compose_button);
-        header_bar.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
+        header_bar.add_css_class (Granite.STYLE_CLASS_FLAT);
 
         var session = Mail.Backend.Session.get_default ();
 
         session_source_item = new Mail.SessionItemModel (session);
 
-        source_list = new Mail.SourceList ();
+        source_list = new Marble.SourceList ();
         source_list.root.add (session_source_item);
 
-        var scrolled_window = new Gtk.ScrolledWindow (null, null) {
-            child = source_list,
-            hscrollbar_policy = NEVER
-        };
+        source_list.vexpand = true;
 
         var dialogs_section = new Menu ();
         dialogs_section.append (_("Edit Signatures…"), Application.ACTION_PREFIX + Application.ACTION_MANAGE_SIGNATURES);
@@ -61,22 +63,22 @@ public class Mail.FolderList : Gtk.Box {
         menu_model.append_section (null, dialogs_section);
 
         var app_menu = new Gtk.MenuButton () {
-            image = new Gtk.Image.from_icon_name ("open-menu-symbolic", Gtk.IconSize.SMALL_TOOLBAR),
+            icon_name = "open-menu-symbolic",
             menu_model = menu_model,
-            tooltip_text = _("Menu"),
-            use_popover = false
+            tooltip_text = _("Menu")
         };
+        app_menu.popover.has_arrow = false;
 
         var action_bar = new Gtk.ActionBar ();
-        action_bar.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
+        action_bar.add_css_class (Granite.STYLE_CLASS_FLAT);
         action_bar.pack_end (app_menu);
 
         orientation = VERTICAL;
         width_request = 100;
-        get_style_context ().add_class (Gtk.STYLE_CLASS_SIDEBAR);
-        add (header_bar);
-        add (scrolled_window);
-        add (action_bar);
+        add_css_class (Granite.STYLE_CLASS_SIDEBAR);
+        append (header_bar);
+        append (source_list);
+        append (action_bar);
 
         session.get_accounts ().foreach ((account) => {
             add_account (account);
@@ -107,18 +109,49 @@ public class Mail.FolderList : Gtk.Box {
         var edit_aliases_action = new SimpleAction (ACTION_EDIT_ALIASES, VariantType.STRING);
         edit_aliases_action.activate.connect ((param) => {
             new AliasDialog (param.get_string ()) {
-                transient_for = (Gtk.Window) get_toplevel ()
+                transient_for = (Gtk.Window) get_root ()
             }.present ();
         });
 
         var action_group = new SimpleActionGroup ();
         action_group.add_action (edit_aliases_action);
 
+        var refresh_folder_action = new SimpleAction (ACTION_REFRESH_FOLDER, new VariantType ("(ss)"));
+        refresh_folder_action.activate.connect ((param) => {
+            var item = find_folder_item (param);
+            if (item != null) {
+                item.refresh.begin ();
+            }
+        });
+        action_group.add_action (refresh_folder_action);
+
+        var rename_folder_action = new SimpleAction (ACTION_RENAME_FOLDER, new VariantType ("(ss)"));
+        rename_folder_action.activate.connect ((param) => {
+            var item = find_folder_item (param);
+            if (item != null) {
+                // Once the menu has closed, so it does not take the focus back from the entry
+                Idle.add (() => {
+                    source_list.start_editing_item (item);
+                    return Source.REMOVE;
+                });
+            }
+        });
+        action_group.add_action (rename_folder_action);
+
         insert_action_group (ACTION_GROUP_PREFIX, action_group);
+    }
+
+    private FolderItemModel? find_folder_item (Variant target) {
+        string uid, full_name;
+        target.get ("(ss)", out uid, out full_name);
+
+        var account_item = account_items[uid];
+        return account_item != null ? account_item.get_folder_item (full_name) : null;
     }
 
     private void add_account (Mail.Backend.Account account) {
         var account_item = new Mail.AccountItemModel (account);
+        account_items[account.service.uid] = account_item;
         account_item.start_edit.connect ((item) => source_list.start_editing_item (item));
         source_list.root.add (account_item);
         account_item.load.begin ((obj, res) => {
@@ -135,10 +168,10 @@ public class Mail.FolderList : Gtk.Box {
         });
     }
 
-    private bool select_saved_folder (Mail.SourceList.ExpandableItem item, string selected_folder_name) {
+    private bool select_saved_folder (Marble.SourceList.ExpandableItem item, string selected_folder_name) {
         foreach (var child in item.children) {
             if (child is FolderItemModel) {
-                if (select_saved_folder ((Mail.SourceList.ExpandableItem) child, selected_folder_name)) {
+                if (select_saved_folder ((Marble.SourceList.ExpandableItem) child, selected_folder_name)) {
                     return true;
                 }
 

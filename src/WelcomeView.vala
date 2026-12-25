@@ -20,10 +20,10 @@
 
 public class Mail.WelcomeView : Gtk.Box {
     construct {
-        var headerbar = new Hdy.HeaderBar () {
-            show_close_button = true
+        var headerbar = new Gtk.HeaderBar () {
+            title_widget = new Gtk.Label ("")
         };
-        headerbar.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
+        headerbar.add_css_class (Granite.STYLE_CLASS_FLAT);
 
         var welcome_icon = new Gtk.Image () {
             icon_name = "com.oculusdesktop.mail",
@@ -32,8 +32,9 @@ public class Mail.WelcomeView : Gtk.Box {
             pixel_size = 64
         };
 
-        var welcome_badge = new Gtk.Image.from_icon_name ("preferences-desktop-online-accounts", Gtk.IconSize.DIALOG) {
+        var welcome_badge = new Gtk.Image.from_icon_name ("preferences-desktop-online-accounts") {
             halign = valign = Gtk.Align.END,
+            pixel_size = 48
         };
 
         var welcome_overlay = new Gtk.Overlay () {
@@ -47,24 +48,25 @@ public class Mail.WelcomeView : Gtk.Box {
             wrap = true,
             xalign = 0
         };
-        welcome_title.get_style_context ().add_class (Granite.STYLE_CLASS_H1_LABEL);
+        welcome_title.add_css_class ("title-1");
 
         var welcome_description = new Gtk.Label (_("Mail uses email accounts configured in System Settings.")) {
             max_width_chars = 70,
             wrap = true,
             xalign = 0
         };
-        welcome_description.get_style_context ().add_class (Granite.STYLE_CLASS_H3_LABEL);
+        welcome_description.add_css_class ("title-3");
 
         var welcome_button = new Gtk.Button.with_label (_("Online Accounts…")) {
             margin_top = 24
         };
-        welcome_button.get_style_context ().add_class (Gtk.STYLE_CLASS_SUGGESTED_ACTION);
+        welcome_button.add_css_class ("suggested-action");
 
         var grid = new Gtk.Grid () {
             column_spacing = 12,
             halign = valign = Gtk.Align.CENTER,
-            expand = true
+            hexpand = true,
+            vexpand = true
         };
         grid.attach (welcome_overlay, 0, 0, 1, 2);
         grid.attach (welcome_title, 1, 0);
@@ -72,22 +74,18 @@ public class Mail.WelcomeView : Gtk.Box {
         grid.attach (welcome_button, 1, 2);
 
         var main_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-        main_box.add (headerbar);
-        main_box.add (grid);
+        main_box.append (headerbar);
+        main_box.append (grid);
 
-        var window_handle = new Hdy.WindowHandle () {
-            child = main_box
+        var window_handle = new Gtk.WindowHandle () {
+            child = main_box,
+            hexpand = true
         };
 
-        add (window_handle);
-        show_all ();
+        append (window_handle);
 
         welcome_button.clicked.connect (() => {
-            try {
-                Gtk.show_uri_on_window ((Gtk.Window) get_toplevel (), "settings://accounts/online", Gdk.CURRENT_TIME);
-            } catch (Error e) {
-                critical (e.message);
-            }
+            Mail.Application.open_online_accounts.begin ((Gtk.Window) get_root ());
         });
     }
 }

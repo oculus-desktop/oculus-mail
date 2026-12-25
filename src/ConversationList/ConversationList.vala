@@ -29,13 +29,14 @@ public class Mail.ConversationList : Gtk.Box {
     public Gee.Map<Backend.Account, Camel.FolderInfo?> folder_info_per_account { get; private set; }
     public Gee.HashMap<string, Camel.Folder> folders { get; private set; }
     public Gee.HashMap<string, Camel.FolderInfoFlags> folder_info_flags { get; private set; }
-    public Hdy.HeaderBar search_header { get; private set; }
+    public Gtk.HeaderBar search_header { get; private set; }
 
     private GLib.Cancellable? cancellable = null;
     private Gee.HashMap<string, Camel.FolderThread> threads;
     private Gee.HashMap<string, ConversationItemModel> conversations;
     private ConversationListStore list_store;
-    private VirtualizingListBox list_box;
+    private Gtk.SingleSelection selection;
+    private Gtk.ListView list_view;
     private Gtk.SearchEntry search_entry;
     private Granite.SwitchModelButton hide_read_switch;
     private Granite.SwitchModelButton hide_unstarred_switch;
@@ -47,7 +48,7 @@ public class Mail.ConversationList : Gtk.Box {
 
     construct {
         orientation = VERTICAL;
-        get_style_context ().add_class (Gtk.STYLE_CLASS_VIEW);
+        add_css_class (Granite.STYLE_CLASS_VIEW);
 
         conversations = new Gee.HashMap<string, ConversationItemModel> ();
         folders = new Gee.HashMap<string, Camel.Folder> ();
@@ -56,28 +57,28 @@ public class Mail.ConversationList : Gtk.Box {
         list_store = new ConversationListStore ();
         list_store.set_filter_func (filter_function);
 
-        list_box = new VirtualizingListBox () {
-            activate_on_single_click = true,
-            model = list_store,
-            selection_mode = SINGLE
+        selection = new Gtk.SingleSelection (list_store) {
+            autoselect = false,
+            can_unselect = false
         };
-        list_box.factory_func = (item, old_widget) => {
-            ConversationListItem? row = null;
-            if (old_widget != null) {
-                row = old_widget as ConversationListItem;
-            } else {
-                row = new ConversationListItem ();
-                row.select.connect (() => {
-                    if (list_box.selected_row_widget != row) {
-                        list_box.select_row (row);
-                    }
-                });
-            }
 
-            row.bind_model ((ConversationItemModel)item);
-            row.show_all ();
-            return row;
-        };
+        var factory = new Gtk.SignalListItemFactory ();
+        factory.setup.connect ((object) => {
+            var row = new ConversationListItem ();
+            row.select.connect (on_row_select);
+            row.activated.connect (on_row_activated);
+            ((Gtk.ListItem) object).child = row;
+        });
+        factory.bind.connect ((object) => {
+            var list_item = (Gtk.ListItem) object;
+            ((ConversationListItem) list_item.child).bind_model ((ConversationItemModel) list_item.item);
+        });
+        factory.unbind.connect ((object) => {
+            ((ConversationListItem) ((Gtk.ListItem) object).child).unbind_model ();
+        });
+
+        list_view = new Gtk.ListView (selection, factory);
+        list_view.add_css_class ("conversation-list");
 
         var application_instance = (Gtk.Application) GLib.Application.get_default ();
 
@@ -94,36 +95,45 @@ public class Mail.ConversationList : Gtk.Box {
             margin_bottom = 3,
             margin_top = 3
         };
-        filter_menu_popover_box.add (hide_read_switch);
-        filter_menu_popover_box.add (hide_unstarred_switch);
-        filter_menu_popover_box.show_all ();
+        filter_menu_popover_box.append (hide_read_switch);
+        filter_menu_popover_box.append (hide_unstarred_switch);
 
-        var filter_popover = new Gtk.Popover (null) {
-            child = filter_menu_popover_box
+        var filter_popover = new Gtk.Popover () {
+            child = filter_menu_popover_box,
+            has_arrow = false
         };
 
         filter_button = new Gtk.MenuButton () {
-            image = new Gtk.Image.from_icon_name ("mail-filter-symbolic", Gtk.IconSize.SMALL_TOOLBAR),
+            icon_name = "mail-filter-symbolic",
             popover = filter_popover,
             tooltip_text = _("Filter Conversations"),
             valign = Gtk.Align.CENTER
         };
 
-        search_header = new Hdy.HeaderBar () {
-            custom_title = search_entry
+        // The buttons sit in the title widget, so the entry gets all the width they leave
+        var header_box = new Gtk.Box (HORIZONTAL, 6) {
+            hexpand = true
         };
-        search_header.pack_end (filter_button);
-        search_header.pack_end (build_plain_words_search ());
-        search_header.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
+        header_box.append (search_entry);
+        header_box.append (build_plain_words_search ());
+        header_box.append (filter_button);
 
-        var scrolled_window = new Gtk.ScrolledWindow (null, null) {
+        search_header = new Gtk.HeaderBar () {
+            show_title_buttons = false,
+            title_widget = header_box
+        };
+        search_header.add_css_class (Granite.STYLE_CLASS_FLAT);
+        search_header.add_css_class ("conversation-list-header");
+
+        var scrolled_window = new Gtk.ScrolledWindow () {
             hscrollbar_policy = Gtk.PolicyType.NEVER,
             width_request = 158,
-            expand = true,
-            child = list_box
+            hexpand = true,
+            vexpand = true,
+            child = list_view
         };
 
-        var refresh_button = new Gtk.Button.from_icon_name ("view-refresh-symbolic", Gtk.IconSize.SMALL_TOOLBAR) {
+        var refresh_button = new Gtk.Button.from_icon_name ("view-refresh-symbolic") {
             action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_REFRESH
         };
 
@@ -133,7 +143,7 @@ public class Mail.ConversationList : Gtk.Box {
         );
 
         var refresh_spinner = new Gtk.Spinner () {
-            active = true,
+            spinning = true,
             halign = Gtk.Align.CENTER,
             valign = Gtk.Align.CENTER,
             tooltip_text = _("Fetching new messages…")
@@ -147,10 +157,10 @@ public class Mail.ConversationList : Gtk.Box {
         refresh_stack.visible_child = refresh_button;
 
         var move_spinner = new Gtk.Spinner () {
-            active = true,
+            spinning = true,
             halign = Gtk.Align.CENTER,
             valign = Gtk.Align.CENTER,
-            no_show_all = true
+            visible = false
         };
         MoveOperation.bind_spinner (move_spinner);
 
@@ -158,45 +168,35 @@ public class Mail.ConversationList : Gtk.Box {
         conversation_action_bar.pack_start (refresh_stack);
         conversation_action_bar.pack_end (move_spinner);
         conversation_action_bar.pack_end (build_needs_reply_hints ());
-        conversation_action_bar.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
+        conversation_action_bar.add_css_class (Granite.STYLE_CLASS_FLAT);
 
-        add (search_header);
-        add (scrolled_window);
-        add (conversation_action_bar);
+        append (search_header);
+        append (scrolled_window);
+        append (conversation_action_bar);
 
         search_entry.search_changed.connect (() => load_folder.begin (folder_info_per_account));
 
-        list_box.row_activated.connect ((row) => {
-            if (mark_read_timeout_id != 0) {
-                GLib.Source.remove (mark_read_timeout_id);
-                mark_read_timeout_id = 0;
-            }
+        selection.notify["selected-item"].connect (on_selection_changed);
 
-            if (row != null && ((ConversationItemModel) row).unread) {
-                mark_read_timeout_id = GLib.Timeout.add_seconds (MARK_READ_TIMEOUT_SECONDS, () => {
-                    set_thread_flag (((ConversationItemModel) row).node, Camel.MessageFlags.SEEN);
-
-                    mark_read_timeout_id = 0;
-                    return Source.REMOVE;
-                });
-            }
+        // Enter or a double click
+        list_view.activate.connect ((position) => {
+            start_mark_read_timeout ((ConversationItemModel) list_store.get_item (position));
         });
 
-        list_box.row_selected.connect ((row) => {
-            if (row == null) {
-                conversation_selected (null);
-            } else {
-                // We call get_action_group() on the parent window, instead of on `this` directly, due to a
-                // bug with Gtk.Widget.get_action_group(). See https://gitlab.gnome.org/GNOME/gtk/issues/1396
-                var window = (Gtk.ApplicationWindow) get_toplevel ();
-                weak GLib.ActionMap win_action_map = (GLib.ActionMap) window.get_action_group (MainWindow.ACTION_GROUP_PREFIX);
-                ((SimpleAction) win_action_map.lookup_action (MainWindow.ACTION_MARK_READ)).set_enabled (((ConversationItemModel) row).unread);
-                ((SimpleAction) win_action_map.lookup_action (MainWindow.ACTION_MARK_UNREAD)).set_enabled (!((ConversationItemModel) row).unread);
-                ((SimpleAction) win_action_map.lookup_action (MainWindow.ACTION_MARK_STAR)).set_enabled (!((ConversationItemModel) row).flagged);
-                ((SimpleAction) win_action_map.lookup_action (MainWindow.ACTION_MARK_UNSTAR)).set_enabled (((ConversationItemModel) row).flagged);
-                conversation_selected (((ConversationItemModel) row).node);
+        var key_controller = new Gtk.EventControllerKey ();
+        key_controller.key_released.connect ((keyval) => {
+            if (keyval != Gdk.Key.Menu) {
+                return;
+            }
+
+            // The focus is on the list's own row, around ours
+            var focus = get_root ().get_focus ();
+            var row = focus != null ? focus.get_first_child () as ConversationListItem : null;
+            if (row != null) {
+                row.popup_menu_at_side ();
             }
         });
+        list_view.add_controller (key_controller);
 
         var settings = new GLib.Settings ("com.oculusdesktop.mail");
         settings.bind ("hide-read-conversations", hide_read_switch, "active", DEFAULT);
@@ -204,6 +204,78 @@ public class Mail.ConversationList : Gtk.Box {
 
         hide_read_switch.toggled.connect (() => load_folder.begin (folder_info_per_account));
         hide_unstarred_switch.toggled.connect (() => load_folder.begin (folder_info_per_account));
+    }
+
+    private void on_row_select (ConversationListItem row) {
+        var index = list_store.get_index_of (row.model);
+        if (index >= 0) {
+            selection.selected = index;
+        }
+    }
+
+    private void on_row_activated (ConversationListItem row) {
+        var item = row.model;
+        on_row_select (row);
+        start_mark_read_timeout (item);
+    }
+
+    private void start_mark_read_timeout (ConversationItemModel? item) {
+        if (mark_read_timeout_id != 0) {
+            GLib.Source.remove (mark_read_timeout_id);
+            mark_read_timeout_id = 0;
+        }
+
+        if (item != null && item.unread) {
+            mark_read_timeout_id = GLib.Timeout.add_seconds (MARK_READ_TIMEOUT_SECONDS, () => {
+                set_thread_flag (item.node, Camel.MessageFlags.SEEN);
+
+                mark_read_timeout_id = 0;
+                return Source.REMOVE;
+            });
+        }
+    }
+
+    private void on_selection_changed () {
+        // Nothing is selected when the selected conversation leaves the list. What is shown stays until load_folder () or
+        // another selection replaces it.
+        var item = (ConversationItemModel?) selection.selected_item;
+        if (item == null) {
+            return;
+        }
+
+        var window = (Gtk.ApplicationWindow) get_root ();
+        ((SimpleAction) window.lookup_action (MainWindow.ACTION_MARK_READ)).set_enabled (item.unread);
+        ((SimpleAction) window.lookup_action (MainWindow.ACTION_MARK_UNREAD)).set_enabled (!item.unread);
+        ((SimpleAction) window.lookup_action (MainWindow.ACTION_MARK_STAR)).set_enabled (!item.flagged);
+        ((SimpleAction) window.lookup_action (MainWindow.ACTION_MARK_UNSTAR)).set_enabled (item.flagged);
+        conversation_selected (item.node);
+    }
+
+    private void select_row_at_index (uint index) {
+        if (index >= list_store.get_n_items ()) {
+            return;
+        }
+
+        list_view.scroll_to (index, Gtk.ListScrollFlags.FOCUS | Gtk.ListScrollFlags.SELECT, null);
+        start_mark_read_timeout ((ConversationItemModel) list_store.get_item (index));
+    }
+
+    // The list allows one selected conversation
+    private ConversationItemModel[] get_selected_items () {
+        ConversationItemModel[] items = {};
+        var item = (ConversationItemModel?) selection.selected_item;
+        if (item != null) {
+            items += item;
+        }
+        return items;
+    }
+
+    // Lists what is there now and lets the rows show what changed
+    private void update_list () {
+        list_store.update ();
+        for (uint i = 0; i < list_store.get_n_items (); i++) {
+            ((ConversationItemModel) list_store.get_item (i)).changed ();
+        }
     }
 
     // A button next to the filter that takes a question in plain words and puts the search it turns into in the search entry,
@@ -219,33 +291,36 @@ public class Mail.ConversationList : Gtk.Box {
             wrap = true,
             xalign = 0
         };
-        note.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        note.add_css_class (Granite.CssClass.DIM);
         var status = new Gtk.Label ("") {
             max_width_chars = 40,
             use_markup = false,
             wrap = true,
             xalign = 0,
-            no_show_all = true
+            visible = false
         };
         var spinner = new Gtk.Spinner () {
-            no_show_all = true
+            visible = false
         };
 
         var box = new Gtk.Box (VERTICAL, 6) {
-            margin = 12
+            margin_top = 12,
+            margin_bottom = 12,
+            margin_start = 12,
+            margin_end = 12
         };
-        box.add (note);
-        box.add (question_entry);
-        box.add (spinner);
-        box.add (status);
-        box.show_all ();
+        box.append (note);
+        box.append (question_entry);
+        box.append (spinner);
+        box.append (status);
 
-        var popover = new Gtk.Popover (null) {
-            child = box
+        var popover = new Gtk.Popover () {
+            child = box,
+            has_arrow = false
         };
 
         var button = new Gtk.MenuButton () {
-            image = new Gtk.Image.from_icon_name ("dialog-question-symbolic", Gtk.IconSize.SMALL_TOOLBAR),
+            icon_name = "dialog-question-symbolic",
             popover = popover,
             tooltip_text = _("Search in your own words"),
             valign = Gtk.Align.CENTER
@@ -263,14 +338,14 @@ public class Mail.ConversationList : Gtk.Box {
             }
             var cancel = new Cancellable ();
             asking = cancel;
-            status.hide ();
-            spinner.show ();
+            status.visible = false;
+            spinner.visible = true;
             spinner.start ();
             question_entry.sensitive = false;
 
             SearchAssistant.translate.begin (models, question, cancel, (obj, res) => {
                 spinner.stop ();
-                spinner.hide ();
+                spinner.visible = false;
                 question_entry.sensitive = true;
                 if (cancel.is_cancelled ()) {
                     return;
@@ -292,13 +367,13 @@ public class Mail.ConversationList : Gtk.Box {
 
                 if (search == null) {
                     status.label = problem;
-                    status.show ();
+                    status.visible = true;
                     return;
                 }
 
                 // The search box takes it from here, and searches as it does for anything typed there
                 search_entry.text = search;
-                search_entry.grab_focus_without_selecting ();
+                search_entry.grab_focus ();
                 search_entry.set_position (-1);
                 question_entry.text = "";
                 popover.popdown ();
@@ -306,7 +381,6 @@ public class Mail.ConversationList : Gtk.Box {
         });
 
         var gate = Marble.AiGate.get_default ();
-        button.no_show_all = true;
         gate.bind_property ("available", button, "visible", BindingFlags.SYNC_CREATE);
         gate.notify["available"].connect (() => {
             if (!gate.available) {
@@ -411,41 +485,44 @@ public class Mail.ConversationList : Gtk.Box {
             wrap = true,
             xalign = 0
         };
-        note.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        note.add_css_class (Granite.CssClass.DIM);
 
         var check_button = new Gtk.Button.with_label (_("Look for conversations that need a reply"));
         var spinner = new Gtk.Spinner () {
-            no_show_all = true
+            visible = false
         };
         var status = new Gtk.Label ("") {
             max_width_chars = 44,
             use_markup = false,
             wrap = true,
             xalign = 0,
-            no_show_all = true
+            visible = false
         };
         var hints = new Gtk.ListBox () {
             selection_mode = Gtk.SelectionMode.NONE,
-            no_show_all = true
+            visible = false
         };
 
         var box = new Gtk.Box (VERTICAL, 6) {
-            margin = 12,
+            margin_top = 12,
+            margin_bottom = 12,
+            margin_start = 12,
+            margin_end = 12,
             width_request = 340
         };
-        box.add (note);
-        box.add (check_button);
-        box.add (spinner);
-        box.add (status);
-        box.add (hints);
-        box.show_all ();
+        box.append (note);
+        box.append (check_button);
+        box.append (spinner);
+        box.append (status);
+        box.append (hints);
 
-        var popover = new Gtk.Popover (null) {
-            child = box
+        var popover = new Gtk.Popover () {
+            child = box,
+            has_arrow = false
         };
 
         var button = new Gtk.MenuButton () {
-            image = new Gtk.Image.from_icon_name ("mail-reply-sender-symbolic", Gtk.IconSize.SMALL_TOOLBAR),
+            icon_name = "mail-reply-sender-symbolic",
             popover = popover,
             direction = Gtk.ArrowType.UP,
             tooltip_text = _("Conversations that may need a reply"),
@@ -456,7 +533,7 @@ public class Mail.ConversationList : Gtk.Box {
             var item = row.get_data<ConversationItemModel> ("conversation");
             for (uint i = 0; i < list_store.get_n_items (); i++) {
                 if (list_store.get_item (i) == item) {
-                    list_box.select_row_at_index ((int) i);
+                    select_row_at_index (i);
                     popover.popdown ();
                     break;
                 }
@@ -464,9 +541,9 @@ public class Mail.ConversationList : Gtk.Box {
         });
 
         needs_reply_cancellable.cancelled.connect (() => {
-            hints.foreach ((row) => row.destroy ());
-            hints.hide ();
-            status.hide ();
+            hints.remove_all ();
+            hints.visible = false;
+            status.visible = false;
         });
 
         check_button.clicked.connect (() => {
@@ -477,7 +554,6 @@ public class Mail.ConversationList : Gtk.Box {
         });
 
         var gate = Marble.AiGate.get_default ();
-        button.no_show_all = true;
         gate.bind_property ("available", button, "visible", BindingFlags.SYNC_CREATE);
         gate.notify["available"].connect (() => {
             if (!gate.available) {
@@ -492,9 +568,9 @@ public class Mail.ConversationList : Gtk.Box {
     private async void find_needs_reply (Marble.ModelsClient models, GLib.Cancellable cancel, Gtk.ListBox hints, Gtk.Label status,
                                          Gtk.Spinner spinner, Gtk.Button check_button) {
         check_button.sensitive = false;
-        spinner.show ();
+        spinner.visible = true;
         spinner.start ();
-        status.hide ();
+        status.visible = false;
 
         // Which conversations are looked at: the newest ones that have not been answered, and not those that were written by
         // the person themself (sent, drafts, outbox)
@@ -518,7 +594,7 @@ public class Mail.ConversationList : Gtk.Box {
             for (int n = 0; n < wanted.size; n++) {
                 var item = wanted[n];
                 status.label = _("Reading %d of %d…").printf (++done, wanted.size);
-                status.show ();
+                status.visible = true;
 
                 var info = get_latest_message (item.node);
                 Camel.MimeMessage? mime = null;
@@ -549,10 +625,10 @@ public class Mail.ConversationList : Gtk.Box {
                     for (int k = 0; k < batch_items.size; k++) {
                         if (verdicts[k] != null) {
                             found++;
-                            hints.add (build_hint_row (batch_items[k], verdicts[k]));
+                            hints.append (build_hint_row (batch_items[k], verdicts[k]));
                         }
                     }
-                    hints.show_all ();
+                    hints.visible = true;
                     batch_items.clear ();
                     batch_texts = new string[0];
                 }
@@ -571,10 +647,10 @@ public class Mail.ConversationList : Gtk.Box {
         }
 
         spinner.stop ();
-        spinner.hide ();
+        spinner.visible = false;
         check_button.sensitive = true;
         status.label = problem ?? (found == 0 ? _("None of the newest conversations look like they need a reply.") : _("Click one to open it."));
-        status.show ();
+        status.visible = true;
     }
 
     // Text only: the sender and subject are as the sender wrote them and are never read as markup
@@ -584,19 +660,22 @@ public class Mail.ConversationList : Gtk.Box {
             use_markup = false,
             xalign = 0
         };
-        title.get_style_context ().add_class (Granite.STYLE_CLASS_H4_LABEL);
+        title.add_css_class ("title-4");
         var detail = new Gtk.Label (NeedsReply.one_line (reason != "" ? "%s: %s".printf (item.from, reason) : item.from, 120)) {
             ellipsize = Pango.EllipsizeMode.END,
             use_markup = false,
             xalign = 0
         };
-        detail.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        detail.add_css_class (Granite.CssClass.DIM);
 
         var row_box = new Gtk.Box (VERTICAL, 2) {
-            margin = 6
+            margin_top = 6,
+            margin_bottom = 6,
+            margin_start = 6,
+            margin_end = 6
         };
-        row_box.add (title);
-        row_box.add (detail);
+        row_box.append (title);
+        row_box.append (detail);
 
         var row = new Gtk.ListBoxRow () {
             child = row_box
@@ -640,7 +719,6 @@ public class Mail.ConversationList : Gtk.Box {
         conversation_selected (null);
         needs_reply_cancellable.cancel ();
 
-        uint previous_items = list_store.get_n_items ();
         lock (conversations) {
             lock (folders) {
                 lock (threads) {
@@ -649,7 +727,6 @@ public class Mail.ConversationList : Gtk.Box {
                     threads.clear ();
 
                     list_store.remove_all ();
-                    list_store.items_changed (0, previous_items, 0);
 
                     cancellable = new GLib.Cancellable ();
 
@@ -712,7 +789,7 @@ public class Mail.ConversationList : Gtk.Box {
             }
         }
 
-        list_store.items_changed (0, 0, list_store.get_n_items ());
+        update_list ();
     }
 
     public async void refresh_folder (GLib.Cancellable? cancellable = null) {
@@ -750,13 +827,11 @@ public class Mail.ConversationList : Gtk.Box {
                 threads[service_uid] = new Camel.FolderThread (folders[service_uid], search_result_uids, false);
 #endif /* HAS_CAMEL_3_58 */
 
-                var removed = 0;
                 change_info.get_removed_uids ().foreach ((uid) => {
                     var item = conversations[uid];
                     if (item != null) {
                         conversations.unset (uid);
                         list_store.remove (item);
-                        removed++;
                     }
                 });
 
@@ -785,7 +860,6 @@ public class Mail.ConversationList : Gtk.Box {
                             conversations.unset (child.message.uid);
 #endif /* HAS_CAMEL_3_58 */
                             list_store.remove (item);
-                            removed++;
                             add_conversation_item (folder_info_flags[service_uid], child, threads[service_uid], service_uid);
                         };
                     }
@@ -797,7 +871,7 @@ public class Mail.ConversationList : Gtk.Box {
 #endif /* HAS_CAMEL_3_58 */
                 }
 
-                list_store.items_changed (0, removed, list_store.get_n_items ());
+                update_list ();
             }
         }
     }
@@ -807,13 +881,10 @@ public class Mail.ConversationList : Gtk.Box {
 #else
     private GenericArray<string>? get_search_result_uids (string service_uid) {
 #endif /* HAS_CAMEL_3_58 */
-        var style_context = filter_button.get_style_context ();
         if (hide_read_switch.active || hide_unstarred_switch.active) {
-            if (!style_context.has_class (Granite.STYLE_CLASS_ACCENT)) {
-                style_context.add_class (Granite.STYLE_CLASS_ACCENT);
-            }
-        } else if (style_context.has_class (Granite.STYLE_CLASS_ACCENT)) {
-            style_context.remove_class (Granite.STYLE_CLASS_ACCENT);
+            filter_button.add_css_class (Granite.CssClass.ACCENT);
+        } else {
+            filter_button.remove_css_class (Granite.CssClass.ACCENT);
         }
 
         lock (folders) {
@@ -890,45 +961,41 @@ public class Mail.ConversationList : Gtk.Box {
     }
 
     public void mark_read_selected_messages () {
-        var selected_rows = list_box.get_selected_rows ();
-        foreach (var row in selected_rows) {
+        foreach (var item in get_selected_items ()) {
 #if HAS_CAMEL_3_58
-            ((Camel.MessageInfo?) (((ConversationItemModel)row).node).get_item ()).set_flags (Camel.MessageFlags.SEEN, ~0);
+            ((Camel.MessageInfo?) item.node.get_item ()).set_flags (Camel.MessageFlags.SEEN, ~0);
 #else
-            (((ConversationItemModel)row).node).message.set_flags (Camel.MessageFlags.SEEN, ~0);
+            item.node.message.set_flags (Camel.MessageFlags.SEEN, ~0);
 #endif /* HAS_CAMEL_3_58 */
         }
     }
 
     public void mark_star_selected_messages () {
-        var selected_rows = list_box.get_selected_rows ();
-        foreach (var row in selected_rows) {
+        foreach (var item in get_selected_items ()) {
 #if HAS_CAMEL_3_58
-            ((Camel.MessageInfo?) (((ConversationItemModel)row).node).get_item ()).set_flags (Camel.MessageFlags.FLAGGED, ~0);
+            ((Camel.MessageInfo?) item.node.get_item ()).set_flags (Camel.MessageFlags.FLAGGED, ~0);
 #else
-            (((ConversationItemModel)row).node).message.set_flags (Camel.MessageFlags.FLAGGED, ~0);
+            item.node.message.set_flags (Camel.MessageFlags.FLAGGED, ~0);
 #endif /* HAS_CAMEL_3_58 */
         }
     }
 
     public void mark_unread_selected_messages () {
-        var selected_rows = list_box.get_selected_rows ();
-        foreach (var row in selected_rows) {
+        foreach (var item in get_selected_items ()) {
 #if HAS_CAMEL_3_58
-            ((Camel.MessageInfo?) (((ConversationItemModel)row).node).get_item ()).set_flags (Camel.MessageFlags.SEEN, 0);
+            ((Camel.MessageInfo?) item.node.get_item ()).set_flags (Camel.MessageFlags.SEEN, 0);
 #else
-            (((ConversationItemModel)row).node).message.set_flags (Camel.MessageFlags.SEEN, 0);
+            item.node.message.set_flags (Camel.MessageFlags.SEEN, 0);
 #endif /* HAS_CAMEL_3_58 */
         }
     }
 
     public void mark_unstar_selected_messages () {
-        var selected_rows = list_box.get_selected_rows ();
-        foreach (var row in selected_rows) {
+        foreach (var item in get_selected_items ()) {
 #if HAS_CAMEL_3_58
-            ((Camel.MessageInfo?) (((ConversationItemModel)row).node).get_item ()).set_flags (Camel.MessageFlags.FLAGGED, 0);
+            ((Camel.MessageInfo?) item.node.get_item ()).set_flags (Camel.MessageFlags.FLAGGED, 0);
 #else
-            (((ConversationItemModel)row).node).message.set_flags (Camel.MessageFlags.FLAGGED, 0);
+            item.node.message.set_flags (Camel.MessageFlags.FLAGGED, 0);
 #endif /* HAS_CAMEL_3_58 */
         }
     }
@@ -938,11 +1005,13 @@ public class Mail.ConversationList : Gtk.Box {
         ConversationItemModel[] moved_conversation_items = {};
         var move_threads = new Gee.HashMap<string, Gee.ArrayList<unowned Camel.FolderThreadNode?>> ();
 
-        var selected_rows = list_box.get_selected_rows ();
-        int selected_rows_start_index = list_store.get_index_of (selected_rows.to_array ()[0]);
+        var selected_items = get_selected_items ();
+        if (selected_items.length == 0) {
+            return 0;
+        }
+        int selected_index = list_store.get_index_of (selected_items[0]);
 
-        foreach (unowned var selected_row in selected_rows) {
-            var selected_item_model = (ConversationItemModel) selected_row;
+        foreach (var selected_item_model in selected_items) {
             selected_item_model.hidden = true;
             moved_conversation_items += selected_item_model;
 
@@ -953,8 +1022,9 @@ public class Mail.ConversationList : Gtk.Box {
             move_threads[selected_item_model.service_uid].add (selected_item_model.node);
         }
 
-        list_store.items_changed (0, list_store.get_n_items (), list_store.get_n_items ());
-        list_box.select_row_at_index (selected_rows_start_index + 1);
+        update_list ();
+        // The next conversation has moved up into the place of the one that left
+        select_row_at_index (selected_index);
 
         uint moved = 0;
         foreach (var service_uid in move_threads.keys) {
@@ -982,6 +1052,6 @@ public class Mail.ConversationList : Gtk.Box {
             item.hidden = false;
         }
 
-        list_store.items_changed (0, list_store.get_n_items (), list_store.get_n_items ());
+        update_list ();
     }
 }

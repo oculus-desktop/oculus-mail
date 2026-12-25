@@ -34,9 +34,6 @@ public class Mail.Application : Gtk.Application {
     }
 
     construct {
-        // FIXME: Remove once ported to Gtk.FileDialog
-        Environment.set_variable ("GTK_USE_PORTAL", "1", true);
-
         Intl.setlocale (LocaleCategory.ALL, "");
         Intl.bindtextdomain (GETTEXT_PACKAGE, LOCALEDIR);
         Intl.bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
@@ -99,29 +96,23 @@ public class Mail.Application : Gtk.Application {
     protected override void startup () {
         base.startup ();
 
-        Hdy.init ();
+        Granite.init ();
 
-        var granite_settings = Granite.Settings.get_default ();
         gtk_settings = Gtk.Settings.get_default ();
         gtk_settings.gtk_icon_theme_name = "elementary";
 
         check_theme ();
         gtk_settings.notify["gtk-theme-name"].connect (check_theme);
 
-        gtk_settings.gtk_application_prefer_dark_theme = granite_settings.prefers_color_scheme == Granite.Settings.ColorScheme.DARK;
-
-        granite_settings.notify["prefers-color-scheme"].connect (() => {
-            gtk_settings.gtk_application_prefer_dark_theme = granite_settings.prefers_color_scheme == Granite.Settings.ColorScheme.DARK;
-        });
-
         var css_provider = new Gtk.CssProvider ();
         css_provider.load_from_resource ("/com/oculusdesktop/mail/Application.css");
-        Gtk.StyleContext.add_provider_for_screen (Gdk.Screen.get_default (), css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+        Gtk.StyleContext.add_provider_for_display (Gdk.Display.get_default (), css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
 
         var quit_action = new SimpleAction ("quit", null);
         quit_action.activate.connect (() => {
             foreach (unowned var window in get_windows ()) {
                 if (window is MainWindow) {
+                    ((MainWindow) window).save_window_state ();
                     window.destroy ();
                     break;
                 }
@@ -134,26 +125,12 @@ public class Mail.Application : Gtk.Application {
         manage_signatures_action.activate.connect (() => {
             new SignatureDialog () {
                 transient_for = active_window
-            };
+            }.present ();
         });
 
         var account_settings_action = new SimpleAction (ACTION_ACCOUNT_SETTINGS, null);
         account_settings_action.activate.connect (() => {
-            try {
-                Gtk.show_uri_on_window (active_window, "settings://accounts/online", Gtk.get_current_event_time ());
-            } catch (Error e) {
-                var dialog = new Granite.MessageDialog (
-                    _("Unable to open System Settings"),
-                    _("Open System Settings manually or install Evolution to set up online accounts."),
-                    new ThemedIcon ("preferences-system")
-                ) {
-                    badge_icon = new ThemedIcon ("dialog-warning"),
-                    modal = true,
-                    transient_for = active_window,
-                };
-                dialog.response.connect (dialog.destroy);
-                dialog.present ();
-            }
+            open_online_accounts.begin (active_window);
         });
 
         var load_images_action = settings.create_action (ACTION_LOAD_IMAGES);
@@ -189,18 +166,34 @@ public class Mail.Application : Gtk.Application {
             main_window = new MainWindow (this);
             add_window (main_window);
 
-            var rect = Gtk.Allocation ();
-            settings.get ("window-size", "(ii)", out rect.width, out rect.height);
-            main_window.set_allocation (rect);
+            int width, height;
+            settings.get ("window-size", "(ii)", out width, out height);
+            main_window.set_default_size (width, height);
 
             if (settings.get_boolean ("window-maximized")) {
                 main_window.maximize ();
             }
-
-            main_window.show_all ();
         }
 
         main_window.present ();
+    }
+
+    public static async void open_online_accounts (Gtk.Window? parent) {
+        try {
+            yield new Gtk.UriLauncher ("settings://accounts/online").launch (parent, null);
+        } catch (Error e) {
+            var dialog = new Granite.MessageDialog (
+                _("Unable to open System Settings"),
+                _("Open System Settings manually or install Evolution to set up online accounts."),
+                new ThemedIcon ("preferences-system")
+            ) {
+                badge_icon = new ThemedIcon ("dialog-warning"),
+                modal = true,
+                transient_for = parent
+            };
+            dialog.response.connect (dialog.destroy);
+            dialog.present ();
+        }
     }
 
     public async void request_background () {

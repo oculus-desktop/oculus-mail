@@ -20,11 +20,11 @@
  * Authored by: Corentin Noël <corentin@elementary.io>
  */
 
-public class Mail.AccountItemModel : Mail.SourceList.ExpandableItem, Mail.SourceListSortable {
+public class Mail.AccountItemModel : Marble.SourceList.ExpandableItem, Marble.SourceListSortable {
     public Mail.Backend.Account account { get; construct; }
 
     public signal void loaded ();
-    public signal void start_edit (Mail.SourceList.Item item);
+    public signal void start_edit (Marble.SourceList.Item item);
 
     private GLib.Cancellable connect_cancellable;
     private Gee.HashMap<string, FolderItemModel> folder_items;
@@ -52,6 +52,10 @@ public class Mail.AccountItemModel : Mail.SourceList.ExpandableItem, Mail.Source
 
     ~AccountItemModel () {
         connect_cancellable.cancel ();
+    }
+
+    public FolderItemModel? get_folder_item (string full_name) {
+        return folder_items[full_name];
     }
 
     public async void load () {
@@ -111,7 +115,7 @@ public class Mail.AccountItemModel : Mail.SourceList.ExpandableItem, Mail.Source
         }
     }
 
-    private void show_info (Camel.FolderInfo? _folderinfo, Mail.SourceList.ExpandableItem item) {
+    private void show_info (Camel.FolderInfo? _folderinfo, Marble.SourceList.ExpandableItem item) {
         var folderinfo = _folderinfo;
         while (folderinfo != null) {
             var folder_item = new FolderItemModel (account, folderinfo);
@@ -134,7 +138,7 @@ public class Mail.AccountItemModel : Mail.SourceList.ExpandableItem, Mail.Source
         }
     }
 
-    public int compare (Mail.SourceList.Item a, Mail.SourceList.Item b) {
+    public int compare (Marble.SourceList.Item a, Marble.SourceList.Item b) {
         if (a is Mail.FolderItemModel && b is Mail.FolderItemModel) {
             var folder_a = (Mail.FolderItemModel) a;
             var folder_b = (Mail.FolderItemModel) b;
@@ -149,13 +153,13 @@ public class Mail.AccountItemModel : Mail.SourceList.ExpandableItem, Mail.Source
         return false;
     }
 
-    public override Gtk.Menu? get_context_menu () {
+    public override GLib.Menu? get_context_menu () {
         var menu = new Menu ();
         menu.append (
             _("Edit Aliases…"),
             Action.print_detailed_name (FolderList.ACTION_PREFIX + FolderList.ACTION_EDIT_ALIASES, account.service.uid)
         );
 
-        return new Gtk.Menu.from_model (menu);
+        return menu;
     }
 }

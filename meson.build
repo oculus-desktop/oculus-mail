@@ -12,10 +12,11 @@ add_project_arguments(['--vapidir', join_paths(meson.current_source_dir(), 'vapi
 
 glib_dep = dependency('glib-2.0')
 gobject_dep = dependency('gobject-2.0')
-granite_dep = dependency('granite', version: '>= 6.0.0')
+gtk_dep = dependency('gtk4', version: '>= 4.14')
+granite_dep = dependency('granite-9')
+adw_dep = dependency('libadwaita-1', version: '>= 1.5') # only where Granite has nothing
 gee_dep = dependency('gee-0.8')
 json_dep = dependency('json-glib-1.0')
-handy_dep = dependency('libhandy-1', version: '>=1.1.90')
 camel_dep = dependency('camel-1.2', version: '>= 3.58', required: false)
 if camel_dep.found()
     add_project_arguments('--define=HAS_CAMEL_3_58', language: 'vala')
@@ -23,13 +24,13 @@ else
     camel_dep = dependency('camel-1.2', version: '>= 3.28')
 endif
 libedataserver_dep = dependency('libedataserver-1.2', version: '>= 3.28')
-libedataserverui_dep = dependency('libedataserverui-1.2', version: '>=3.45.1')
-webkit2_dep = dependency('webkit2gtk-4.1')
-webkit2_web_extension_dep = dependency('webkit2gtk-web-extension-4.1')
+libedataserverui_dep = dependency('libedataserverui4-1.0', version: '>=3.45.1')
+webkit2_dep = dependency('webkitgtk-6.0')
+webkit2_web_extension_dep = dependency('webkitgtk-web-process-extension-6.0')
 libportal_dep = dependency('libportal')
-libportal_gtk_dep = dependency('libportal-gtk3')
+libportal_gtk_dep = dependency('libportal-gtk4')
 folks_dep = dependency('folks')
-marble_dep = dependency('marble-6')
+marble_dep = dependency('marble-9', version: '>= 27.0')
 marble_core_dep = dependency('marble-core-1')
 m_dep = meson.get_compiler('c').find_library('m')
 
@@ -38,10 +39,11 @@ webkit2_extension_path = join_paths(get_option('prefix'), get_option('libdir'), 
 dependencies = [
     glib_dep,
     gobject_dep,
+    gtk_dep,
     granite_dep,
+    adw_dep,
     gee_dep,
     json_dep,
-    handy_dep,
     camel_dep,
     libedataserver_dep,
     libedataserverui_dep,
@@ -68,8 +70,7 @@ extension_dependencies = [
 ]
 
 add_global_arguments([
-        '-DGETTEXT_PACKAGE="@0@"'.format(meson.project_name()),
-        '-DHANDY_USE_UNSTABLE_API'
+        '-DGETTEXT_PACKAGE="@0@"'.format(meson.project_name())
     ],
     language:'c'
 )
@@ -110,4 +111,11 @@ test('settings-migration',
     ),
     depends: test_schemas,
     env: ['GSETTINGS_BACKEND=memory', 'GSETTINGS_SCHEMA_DIR=' + meson.current_build_dir()]
+)
+
+test('conversation-list-store',
+    executable('conversation-list-store-test',
+        files('tests/ConversationListStoreTest.vala', 'src/ConversationList/ConversationListStore.vala'),
+        dependencies: [glib_dep, gobject_dep, dependency('gio-2.0')]
+    )
 )

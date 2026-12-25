@@ -29,7 +29,7 @@ cleanup:
   - '*.la'
 
 modules:
-  # Evolution Data Server, folks, Granite, libhandy and Marble come from the Oculus Platform and SDK
+  # Evolution Data Server, folks, Granite and Marble come from the Oculus Platform and SDK
   - name: mail
     buildsystem: meson
     sources:

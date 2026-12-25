@@ -60,10 +60,10 @@ public class Mail.MoveOperation : Object {
         }
 
         if (n_messages_queued == 0) {
-            spinner.hide ();
+            spinner.visible = false;
         } else {
             spinner.tooltip_text = _("Moving messages… (%u remaining)").printf (n_messages_queued);
-            spinner.show ();
+            spinner.visible = true;
         }
     }
 

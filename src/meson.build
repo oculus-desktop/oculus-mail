@@ -35,13 +35,7 @@ vala_files = files(
     'MessageList/FolderPopover/FolderPopover.vala',
     'MessageList/FolderPopover/FolderRow.vala',
     'MessageList/MessageList.vala',
-    'MessageList/MessageListItem.vala',
-    'SourceList/CellRendererBadge.vala',
-    'SourceList/CellRendererExpander.vala',
-    'SourceList/SourceList.vala',
-    'SourceList' / 'SourceListSortable.vala',
-    'VirtualizingListBox/VirtualizingListBoxRow.vala',
-    'VirtualizingListBox/VirtualizingListBox.vala'
+    'MessageList/MessageListItem.vala'
 )
 
 executable(

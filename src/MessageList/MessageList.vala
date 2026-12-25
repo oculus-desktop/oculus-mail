@@ -7,7 +7,7 @@
 
 public class Mail.MessageList : Gtk.Box {
     public signal void hovering_over_link (string? label, string? uri);
-    public Hdy.HeaderBar headerbar { get; private set; }
+    public Gtk.HeaderBar headerbar { get; private set; }
 
     private FolderPopover folder_popover;
     private Gee.HashMap<string, MessageListItem> messages;
@@ -22,11 +22,11 @@ public class Mail.MessageList : Gtk.Box {
     construct {
         message_list = new ListStore (typeof (MessageListItem));
 
-        get_style_context ().add_class (Gtk.STYLE_CLASS_BACKGROUND);
+        add_css_class (Granite.STYLE_CLASS_BACKGROUND);
 
         var application_instance = (Gtk.Application) GLib.Application.get_default ();
 
-        var reply_button = new Gtk.Button.from_icon_name ("mail-reply-sender", Gtk.IconSize.LARGE_TOOLBAR) {
+        var reply_button = new Gtk.Button.from_icon_name ("mail-reply-sender") {
             action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_REPLY,
             action_target = ""
         };
@@ -35,7 +35,7 @@ public class Mail.MessageList : Gtk.Box {
             _("Reply")
         );
 
-        var reply_all_button = new Gtk.Button.from_icon_name ("mail-reply-all", Gtk.IconSize.LARGE_TOOLBAR) {
+        var reply_all_button = new Gtk.Button.from_icon_name ("mail-reply-all") {
             action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_REPLY_ALL,
             action_target = ""
         };
@@ -44,7 +44,7 @@ public class Mail.MessageList : Gtk.Box {
             _("Reply All")
         );
 
-        var forward_button = new Gtk.Button.from_icon_name ("mail-forward", Gtk.IconSize.LARGE_TOOLBAR) {
+        var forward_button = new Gtk.Button.from_icon_name ("mail-forward") {
             action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_FORWARD,
             action_target = ""
         };
@@ -60,23 +60,22 @@ public class Mail.MessageList : Gtk.Box {
         mark_menumodel.append (_("Unstar"), MainWindow.ACTION_PREFIX + MainWindow.ACTION_MARK_UNSTAR);
 
         var mark_button = new Gtk.MenuButton () {
-            action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_MODIFY,
-            image = new Gtk.Image.from_icon_name ("edit-mark", Gtk.IconSize.LARGE_TOOLBAR),
+            icon_name = "edit-mark",
             menu_model = mark_menumodel,
-            use_popover = false,
             tooltip_text = _("Mark Conversation")
         };
+        mark_button.popover.has_arrow = false;
+        mark_button.popover.halign = START;
 
         folder_popover = new FolderPopover ();
 
         var move_button = new Gtk.MenuButton () {
-            action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_MODIFY,
-            image = new Gtk.Image.from_icon_name ("mail-move", Gtk.IconSize.LARGE_TOOLBAR),
+            icon_name = "mail-move",
             tooltip_text = _("Move Conversation to…"),
             popover = folder_popover
         };
 
-        var archive_button = new Gtk.Button.from_icon_name ("mail-archive", Gtk.IconSize.LARGE_TOOLBAR) {
+        var archive_button = new Gtk.Button.from_icon_name ("mail-archive") {
             action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_ARCHIVE
         };
         archive_button.tooltip_markup = Granite.markup_accel_tooltip (
@@ -84,7 +83,7 @@ public class Mail.MessageList : Gtk.Box {
             _("Move conversations to archive")
         );
 
-        var trash_button = new Gtk.Button.from_icon_name ("edit-delete", Gtk.IconSize.LARGE_TOOLBAR) {
+        var trash_button = new Gtk.Button.from_icon_name ("edit-delete") {
             action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_MOVE_TO_TRASH
         };
         trash_button.tooltip_markup = Granite.markup_accel_tooltip (
@@ -92,10 +91,28 @@ public class Mail.MessageList : Gtk.Box {
             _("Move conversations to Trash")
         );
 
-        headerbar = new Hdy.HeaderBar () {
-            show_close_button = true
+        // MainWindow hides the window's own title bar, so this one draws the end side's controls
+        headerbar = new Gtk.HeaderBar () {
+            decoration_layout = ":maximize",
+            title_widget = new Gtk.Label ("")
         };
-        headerbar.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
+        headerbar.add_css_class (Granite.STYLE_CLASS_FLAT);
+
+        // A menu button's popover is its child, so only the button inside it gets large icons
+        foreach (var button in new Gtk.Widget[] {
+            reply_button, reply_all_button, forward_button, mark_button.get_first_child (), move_button.get_first_child (),
+            archive_button, trash_button
+        }) {
+            button.add_css_class (Granite.STYLE_CLASS_LARGE_ICONS);
+        }
+
+        // A menu button has no action name, so follow the action's state once the window is there
+        realize.connect (() => {
+            var action = ((Gtk.ApplicationWindow) get_root ()).lookup_action (MainWindow.ACTION_MODIFY);
+            action.bind_property ("enabled", mark_button, "sensitive", SYNC_CREATE);
+            action.bind_property ("enabled", move_button, "sensitive", SYNC_CREATE);
+        });
+
         headerbar.pack_start (reply_button);
         headerbar.pack_start (reply_all_button);
         headerbar.pack_start (forward_button);
@@ -104,13 +121,9 @@ public class Mail.MessageList : Gtk.Box {
         headerbar.pack_end (move_button);
         headerbar.pack_end (mark_button);
 
-        var placeholder = new Gtk.Label (_("No Message Selected")) {
-            visible = true
-        };
-
-        var placeholder_style_context = placeholder.get_style_context ();
-        placeholder_style_context.add_class (Granite.STYLE_CLASS_H2_LABEL);
-        placeholder_style_context.add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        var placeholder = new Gtk.Label (_("No Message Selected"));
+        placeholder.add_css_class ("title-2");
+        placeholder.add_css_class (Granite.CssClass.DIM);
 
         var list_box = new Gtk.ListBox () {
             hexpand = true,
@@ -119,24 +132,27 @@ public class Mail.MessageList : Gtk.Box {
         };
         list_box.bind_model (message_list, (obj) => (MessageListItem) obj);
 
-        list_box.get_style_context ().add_class (Gtk.STYLE_CLASS_BACKGROUND);
+        list_box.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
         list_box.set_placeholder (placeholder);
 
-        var scrolled_window = new Gtk.ScrolledWindow (null, null) {
+        // Prevent the focus of the webview causing the ScrolledWindow to scroll
+        var viewport = new Gtk.Viewport (null, null) {
             child = list_box,
+            scroll_to_focus = false
+        };
+
+        var scrolled_window = new Gtk.ScrolledWindow () {
+            child = viewport,
+            hexpand = true,
+            vexpand = true,
             hscrollbar_policy = NEVER
         };
 
-        // Prevent the focus of the webview causing the ScrolledWindow to scroll
-        var scrolled_child = scrolled_window.get_child ();
-        if (scrolled_child is Gtk.Container) {
-            ((Gtk.Container) scrolled_child).set_focus_vadjustment (new Gtk.Adjustment (0, 0, 0, 0, 0, 0));
-        }
-
         var ask_toggle = new Gtk.ToggleButton () {
-            image = new Gtk.Image.from_icon_name ("dialog-question-symbolic", Gtk.IconSize.LARGE_TOOLBAR),
+            icon_name = "dialog-question-symbolic",
             tooltip_text = _("Ask about this conversation with a model that runs on this computer")
         };
+        ask_toggle.add_css_class (Granite.STYLE_CLASS_LARGE_ICONS);
         headerbar.pack_end (ask_toggle);
 
         ask_panel = new Marble.AskPanel () {
@@ -159,12 +175,11 @@ public class Mail.MessageList : Gtk.Box {
         };
         ask_toggle.bind_property ("active", ask_revealer, "reveal-child");
 
-        // With AI off nothing of Ask is shown: the button, the panel and the divider next to it are all hidden (no_show_all
-        // stops show_all () from bringing them back), and an open panel is closed.
+        // With AI off nothing of Ask is shown: the button, the panel and the divider next to it are all hidden, and an open
+        // panel is closed.
         var ask_separator = new Gtk.Separator (VERTICAL);
         var ask_gate = Marble.AiGate.get_default ();
         foreach (var ask_widget in new Gtk.Widget[] { ask_toggle, ask_separator, ask_revealer }) {
-            ask_widget.no_show_all = true;
             ask_gate.bind_property ("available", ask_widget, "visible", BindingFlags.SYNC_CREATE);
         }
         ask_gate.notify["available"].connect (() => {
@@ -174,13 +189,13 @@ public class Mail.MessageList : Gtk.Box {
         });
 
         var body_box = new Gtk.Box (HORIZONTAL, 0);
-        body_box.pack_start (scrolled_window, true, true, 0);
-        body_box.pack_start (ask_separator, false, false, 0);
-        body_box.pack_start (ask_revealer, false, false, 0);
+        body_box.append (scrolled_window);
+        body_box.append (ask_separator);
+        body_box.append (ask_revealer);
 
         orientation = VERTICAL;
-        add (headerbar);
-        pack_start (body_box, true, true, 0);
+        append (headerbar);
+        append (body_box);
     }
 
     // Gives the panel the tools for the mail that is open. Called once the conversation list exists.
@@ -277,9 +292,8 @@ public class Mail.MessageList : Gtk.Box {
             var last_item = (MessageListItem) message_list.get_item (message_list.n_items - 1);
             last_item.expanded = true;
             can_reply (last_item.loaded);
-            last_item.notify["loaded"].connect (() => {
-                can_reply (last_item.loaded);
-            });
+            // A method, not a lambda: a lambda would keep the message alive for ever
+            last_item.notify["loaded"].connect (on_last_item_loaded);
         }
 
 #if HAS_CAMEL_3_58
@@ -289,6 +303,10 @@ public class Mail.MessageList : Gtk.Box {
 #endif /* HAS_CAMEL_3_58 */
             compose.begin (Composer.Type.DRAFT, "");
         }
+    }
+
+    private void on_last_item_loaded (Object item, ParamSpec pspec) {
+        can_reply (((MessageListItem) item).loaded);
     }
 
     private void go_down (Camel.FolderThreadNode node) {
@@ -361,14 +379,14 @@ public class Mail.MessageList : Gtk.Box {
     }
 
     private void can_reply (bool enabled) {
-        unowned var main_window = (Gtk.ApplicationWindow) get_toplevel ();
+        unowned var main_window = (Gtk.ApplicationWindow) get_root ();
         ((SimpleAction) main_window.lookup_action (MainWindow.ACTION_FORWARD)).set_enabled (enabled);
         ((SimpleAction) main_window.lookup_action (MainWindow.ACTION_REPLY_ALL)).set_enabled (enabled);
         ((SimpleAction) main_window.lookup_action (MainWindow.ACTION_REPLY)).set_enabled (enabled);
     }
 
     private void can_move_thread (bool enabled) {
-        unowned var main_window = (Gtk.ApplicationWindow) get_toplevel ();
+        unowned var main_window = (Gtk.ApplicationWindow) get_root ();
         ((SimpleAction) main_window.lookup_action (MainWindow.ACTION_MODIFY)).set_enabled (enabled);
         ((SimpleAction) main_window.lookup_action (MainWindow.ACTION_ARCHIVE)).set_enabled (enabled);
         ((SimpleAction) main_window.lookup_action (MainWindow.ACTION_MOVE)).set_enabled (enabled);

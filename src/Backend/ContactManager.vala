@@ -49,10 +49,12 @@ public class Mail.ContactManager : GLib.Object {
         completion.set_match_func (entry_completion);
         completion.pack_start (name_cell, true);
         completion.set_cell_data_func (name_cell, layout_text);
-        completion.match_selected.connect ((model, iter) => {
+        completion.match_selected.connect ((completion, model, iter) => {
+            // The entry isn't captured here, so it can be freed with its window
+            var target = (Gtk.Entry) completion.get_entry ();
             string name, email;
-            list_store.get (iter, 0, out name, 1, out email);
-            var parts = entry.text.split (",");
+            model.get (iter, 0, out name, 1, out email);
+            var parts = target.text.split (",");
             var text = "";
             for (uint i = 0; i < parts.length - 1; i++) {
                 text = "%s%s, ".printf (text, parts[i]);
@@ -63,8 +65,14 @@ public class Mail.ContactManager : GLib.Object {
             } else {
                 text += "%s, ".printf (email);
             }
-            entry.text = text;
-            GLib.Signal.emit_by_name (entry, "move-cursor", Gtk.MovementStep.VISUAL_POSITIONS, text.char_count () - entry.cursor_position, false);
+            target.text = text;
+            target.set_position (-1);
+            // Closing the popup focuses the entry again, which selects all of it, so typing would replace the recipients
+            Idle.add (() => {
+                target.grab_focus_without_selecting ();
+                target.set_position (-1);
+                return Source.REMOVE;
+            });
             return true;
         });
         entry.set_completion (completion);

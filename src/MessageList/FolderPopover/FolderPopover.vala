@@ -17,7 +17,9 @@ public class Mail.FolderPopover : Gtk.Popover {
             margin_end = 12
         };
 
-        var placeholder_image = new Gtk.Image.from_icon_name ("edit-find-symbolic", DND);
+        var placeholder_image = new Gtk.Image.from_icon_name ("edit-find-symbolic") {
+            pixel_size = 32
+        };
 
         var placeholder_title = new Gtk.Label (_("No mailboxes found")) {
             xalign = 0
@@ -26,8 +28,8 @@ public class Mail.FolderPopover : Gtk.Popover {
         var placeholder_subtitle = new Gtk.Label (_("Try changing search terms")) {
             xalign = 0
         };
-        placeholder_subtitle.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
-        placeholder_subtitle.get_style_context ().add_class (Granite.STYLE_CLASS_SMALL_LABEL);
+        placeholder_subtitle.add_css_class (Granite.CssClass.DIM);
+        placeholder_subtitle.add_css_class (Granite.CssClass.SMALL);
 
         var placeholder = new Gtk.Grid () {
             column_spacing = 6,
@@ -39,7 +41,6 @@ public class Mail.FolderPopover : Gtk.Popover {
         placeholder.attach (placeholder_image, 0, 0, 1, 2);
         placeholder.attach (placeholder_title, 1, 0);
         placeholder.attach (placeholder_subtitle, 1, 1);
-        placeholder.show_all ();
 
         folder_list = new ListStore (typeof (FolderRow));
 
@@ -50,7 +51,7 @@ public class Mail.FolderPopover : Gtk.Popover {
         list_box.set_filter_func (filter_func);
         list_box.set_placeholder (placeholder);
 
-        var scrolled_window = new Gtk.ScrolledWindow (null, null) {
+        var scrolled_window = new Gtk.ScrolledWindow () {
             child = list_box,
             hexpand = true,
             vexpand = true,
@@ -61,9 +62,8 @@ public class Mail.FolderPopover : Gtk.Popover {
         };
 
         var box = new Gtk.Box (VERTICAL, 0);
-        box.add (search_entry);
-        box.add (scrolled_window);
-        box.show_all ();
+        box.append (search_entry);
+        box.append (scrolled_window);
 
         width_request = 250;
         child = box;
@@ -75,7 +75,10 @@ public class Mail.FolderPopover : Gtk.Popover {
                 var folder_row = (FolderRow)row;
 
                 popdown ();
-                ((MainWindow)get_toplevel ()).activate_action (MainWindow.ACTION_MOVE, row.folder_info.full_name);
+                activate_action_variant (
+                    MainWindow.ACTION_PREFIX + MainWindow.ACTION_MOVE,
+                    new Variant.string (folder_row.folder_info.full_name)
+                );
             }
         });
     }

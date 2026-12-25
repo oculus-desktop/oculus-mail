@@ -5,7 +5,7 @@
  * Authored by: David Hewitt <davidmhewitt@gmail.com>
  */
 
-public class Mail.Composer : Hdy.ApplicationWindow {
+public class Mail.Composer : Gtk.ApplicationWindow {
     public signal void finished ();
 
     private const string ACTION_GROUP_PREFIX = "win";
@@ -32,9 +32,13 @@ public class Mail.Composer : Hdy.ApplicationWindow {
     private Gtk.Revealer cc_revealer;
     private Gtk.Revealer bcc_revealer;
     private Gtk.ToggleButton cc_button;
-    private Granite.Widgets.OverlayBar message_url_overlay;
+    private Granite.OverlayBar message_url_overlay;
     private Gtk.ComboBoxText from_combo;
     private Gtk.Entry subject_val;
+    private Gtk.ToggleButton bcc_button;
+    private Gtk.ToggleButton ask_button;
+    private Menu signature_menu;
+    private Gtk.Label header_title;
 
     // Ask (AI help). The model only suggests text; it is put into the message when the person clicks the accept button,
     // through the editor's own undo, and nothing is ever sent, saved or changed without the person doing it.
@@ -105,12 +109,18 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             }
         }
 
-        var headerbar = new Hdy.HeaderBar () {
-            has_subtitle = false,
-            show_close_button = true
+        // Empty until the subject changes
+        header_title = new Gtk.Label ("") {
+            ellipsize = END,
+            single_line_mode = true
         };
-        headerbar.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
-        headerbar.get_style_context ().add_class ("default-decoration");
+        header_title.add_css_class ("title");
+
+        var headerbar = new Gtk.HeaderBar () {
+            title_widget = header_title
+        };
+        headerbar.add_css_class (Granite.STYLE_CLASS_FLAT);
+        headerbar.add_css_class (Granite.STYLE_CLASS_DEFAULT_DECORATION);
 
         from_combo = new Gtk.ComboBoxText () {
             hexpand = true
@@ -120,13 +130,13 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             mnemonic_widget = from_combo,
             xalign = 1
         };
-        from_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        from_label.add_css_class (Granite.CssClass.DIM);
 
         var from_box = new Gtk.Box (HORIZONTAL, 6) {
             margin_bottom = 6
         };
-        from_box.add (from_label);
-        from_box.add (from_combo);
+        from_box.append (from_label);
+        from_box.append (from_combo);
 
         var from_revealer = new Gtk.Revealer () {
             child = from_box
@@ -140,16 +150,17 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             mnemonic_widget = to_val,
             xalign = 1
         };
-        to_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        to_label.add_css_class (Granite.CssClass.DIM);
 
         cc_button = new Gtk.ToggleButton.with_label (_("Cc"));
 
-        var bcc_button = new Gtk.ToggleButton.with_label (_("Bcc"));
+        bcc_button = new Gtk.ToggleButton.with_label (_("Bcc"));
 
         var to_grid = new EntryGrid ();
-        to_grid.add (to_val);
-        to_grid.add (cc_button);
-        to_grid.add (bcc_button);
+        to_grid.add_css_class ("recipients");
+        to_grid.attach (to_val, 0, 0);
+        to_grid.attach (cc_button, 1, 0);
+        to_grid.attach (bcc_button, 2, 0);
 
         cc_val = new Gtk.Entry () {
             hexpand = true
@@ -159,16 +170,17 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             mnemonic_widget = cc_val,
             xalign = 1
         };
-        cc_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        cc_label.add_css_class (Granite.CssClass.DIM);
 
         var cc_box = new Gtk.Box (HORIZONTAL, 6) {
             margin_top = 6
         };
-        cc_box.add (cc_label);
-        cc_box.add (cc_val);
+        cc_box.append (cc_label);
+        cc_box.append (cc_val);
 
-        cc_revealer = new Gtk.Revealer ();
-        cc_revealer.add (cc_box);
+        cc_revealer = new Gtk.Revealer () {
+            child = cc_box
+        };
 
         bcc_val = new Gtk.Entry () {
             hexpand = true
@@ -178,16 +190,17 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             mnemonic_widget = bcc_val,
             xalign = 1
         };
-        bcc_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        bcc_label.add_css_class (Granite.CssClass.DIM);
 
         var bcc_box = new Gtk.Box (HORIZONTAL, 6) {
             margin_top = 6
         };
-        bcc_box.add (bcc_label);
-        bcc_box.add (bcc_val);
+        bcc_box.append (bcc_label);
+        bcc_box.append (bcc_val);
 
-        bcc_revealer = new Gtk.Revealer ();
-        bcc_revealer.add (bcc_box);
+        bcc_revealer = new Gtk.Revealer () {
+            child = bcc_box
+        };
 
         subject_val = new Gtk.Entry () {
             margin_top = 6
@@ -197,10 +210,11 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             mnemonic_widget = subject_val,
             xalign = 1
         };
-        subject_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        subject_label.add_css_class (Granite.CssClass.DIM);
 
         subject_val.changed.connect (() => {
             title = subject_val.text;
+            header_title.label = subject_val.text;
         });
 
         var size_group = new Gtk.SizeGroup (Gtk.SizeGroupMode.HORIZONTAL);
@@ -225,7 +239,7 @@ public class Mail.Composer : Hdy.ApplicationWindow {
         recipient_grid.attach (subject_label, 0, 4);
         recipient_grid.attach (subject_val, 1, 4);
 
-        var image = new Gtk.Button.from_icon_name ("insert-image-symbolic", Gtk.IconSize.MENU) {
+        var image = new Gtk.Button.from_icon_name ("insert-image-symbolic") {
             action_name = ACTION_PREFIX + ACTION_INSERT_IMAGE,
             tooltip_text = _("Insert Image")
         };
@@ -241,16 +255,16 @@ public class Mail.Composer : Hdy.ApplicationWindow {
         web_view.mouse_target_changed.connect (on_mouse_target_changed);
 
         var editor_toolbar = new EditorToolbar (web_view);
-        editor_toolbar.add (image);
+        editor_toolbar.append (image);
 
         var attachment_box = new Gtk.FlowBox () {
             homogeneous = true,
             selection_mode = Gtk.SelectionMode.NONE
         };
-        attachment_box.bind_model (attachment_list, (obj) => (Attachment) obj);
-        attachment_box.get_style_context ().add_class (Gtk.STYLE_CLASS_VIEW);
+        attachment_box.bind_model (attachment_list, create_attachment_widget);
+        attachment_box.add_css_class (Granite.STYLE_CLASS_VIEW);
 
-        var discard = new Gtk.Button.from_icon_name ("edit-delete-symbolic", Gtk.IconSize.MENU) {
+        var discard = new Gtk.Button.from_icon_name ("edit-delete-symbolic") {
             action_name = ACTION_PREFIX + ACTION_DISCARD,
             tooltip_markup = Granite.markup_accel_tooltip (
                 application.get_accels_for_action (ACTION_PREFIX + ACTION_DISCARD),
@@ -258,7 +272,7 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             )
         };
 
-        var attach = new Gtk.Button.from_icon_name ("mail-attachment-symbolic", Gtk.IconSize.MENU) {
+        var attach = new Gtk.Button.from_icon_name ("mail-attachment-symbolic") {
             action_name = ACTION_PREFIX + ACTION_ADD_ATTACHMENT,
             tooltip_markup = Granite.markup_accel_tooltip (
                 application.get_accels_for_action (ACTION_PREFIX + ACTION_ADD_ATTACHMENT),
@@ -266,19 +280,21 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             )
         };
 
-        var signature_menu = new Menu ();
+        signature_menu = new Menu ();
 
         var signature_button = new Gtk.MenuButton () {
-            image = new Gtk.Image.from_icon_name ("document-edit-symbolic", Gtk.IconSize.MENU),
-            menu_model = signature_menu,
-            use_popover = false,
+            icon_name = "document-edit-symbolic",
+            popover = new Gtk.PopoverMenu.from_model (signature_menu) {
+                has_arrow = false,
+                halign = START
+            },
             direction = UP,
             tooltip_text = _("Insert Signature…")
         };
 
         var send_buttonbox = new Gtk.Box (HORIZONTAL, 0);
-        send_buttonbox.add (new Gtk.Image.from_icon_name ("mail-send-symbolic", MENU));
-        send_buttonbox.add (new Gtk.Label (_("Send")));
+        send_buttonbox.append (new Gtk.Image.from_icon_name ("mail-send-symbolic"));
+        send_buttonbox.append (new Gtk.Label (_("Send")));
 
         var send = new Gtk.Button () {
             action_name = ACTION_PREFIX + ACTION_SEND,
@@ -291,17 +307,16 @@ public class Mail.Composer : Hdy.ApplicationWindow {
                 application.get_accels_for_action (ACTION_PREFIX + ACTION_SEND)
             )
         };
-        send.get_style_context ().add_class (Gtk.STYLE_CLASS_SUGGESTED_ACTION);
+        send.add_css_class (Granite.CssClass.SUGGESTED);
+        // With its own child the button doesn't get the padding of a text button by itself
+        send.add_css_class ("text-button");
 
-        var ask_button = new Gtk.ToggleButton.with_label (_("Ask")) {
+        ask_button = new Gtk.ToggleButton.with_label (_("Ask")) {
             tooltip_text = _("Get help writing with a model that runs on this computer")
         };
 
-        var action_bar = new Gtk.ActionBar () {
-            // Workaround styling issue
-            margin_top = 1
-        };
-        action_bar.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
+        var action_bar = new Gtk.ActionBar ();
+        action_bar.add_css_class (Granite.STYLE_CLASS_FLAT);
         action_bar.pack_start (discard);
         action_bar.pack_start (attach);
         action_bar.pack_start (signature_button);
@@ -312,8 +327,9 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             child = web_view
         };
 
-        message_url_overlay = new Granite.Widgets.OverlayBar (view_overlay);
-        message_url_overlay.no_show_all = true;
+        message_url_overlay = new Granite.OverlayBar (view_overlay) {
+            visible = false
+        };
 
         build_ask_panel ();
         var ask_revealer = new Gtk.Revealer () {
@@ -323,41 +339,37 @@ public class Mail.Composer : Hdy.ApplicationWindow {
         };
         ask_button.bind_property ("active", ask_revealer, "reveal-child");
 
-        // With AI off nothing of Ask is shown: the button, the panel and the divider next to it are all hidden (no_show_all
-        // stops show_all () from bringing them back), and an open panel is closed.
+        // With AI off nothing of Ask is shown: the button, the panel and the divider next to it are all hidden, and an open
+        // panel is closed.
         var ask_separator = new Gtk.Separator (VERTICAL);
         var ask_gate = Marble.AiGate.get_default ();
         foreach (var ask_widget in new Gtk.Widget[] { ask_button, ask_separator, ask_revealer }) {
-            ask_widget.no_show_all = true;
             ask_gate.bind_property ("available", ask_widget, "visible", BindingFlags.SYNC_CREATE);
         }
-        ask_gate.notify["available"].connect (() => {
-            if (!ask_gate.available) {
-                ask_button.active = false;
-            }
-        });
+        ask_gate.notify["available"].connect (on_ask_available_changed);
 
         var editor_box = new Gtk.Box (HORIZONTAL, 0);
-        editor_box.pack_start (view_overlay, true, true, 0);
-        editor_box.pack_start (ask_separator, false, false, 0);
-        editor_box.pack_start (ask_revealer, false, false, 0);
+        editor_box.append (view_overlay);
+        editor_box.append (ask_separator);
+        editor_box.append (ask_revealer);
 
         var main_box = new Gtk.Box (VERTICAL, 0);
-        main_box.add (headerbar);
-        main_box.add (recipient_grid);
-        main_box.add (editor_toolbar);
-        main_box.add (new Gtk.Separator (HORIZONTAL));
-        main_box.pack_start (editor_box, true, true, 0);
-        main_box.add (attachment_box);
-        main_box.add (action_bar);
+        main_box.append (recipient_grid);
+        main_box.append (editor_toolbar);
+        main_box.append (new Gtk.Separator (HORIZONTAL));
+        main_box.append (editor_box);
+        main_box.append (attachment_box);
+        main_box.append (action_bar);
 
         default_height = 500;
         default_width = 680;
         title = _("New Message");
-        add (main_box);
-        show_all ();
+        titlebar = headerbar;
+        child = main_box;
+        to_val.grab_focus ();
+        present ();
 
-        delete_event.connect (() => {
+        close_request.connect (() => {
             save_draft.begin ((obj, res) => {
                 if (!save_draft.end (res)) {
                     finished ();
@@ -380,7 +392,6 @@ public class Mail.Composer : Hdy.ApplicationWindow {
         from_revealer.reveal_child = from_combo.model.iter_n_children (null) > 1;
 
         bind_property ("has-recipients", send, "sensitive");
-        bind_property ("title", headerbar, "title");
 
         cc_button.bind_property ("active", cc_revealer, "reveal-child", SYNC_CREATE);
 
@@ -395,14 +406,8 @@ public class Mail.Composer : Hdy.ApplicationWindow {
 
         bcc_button.bind_property ("active", bcc_revealer, "reveal-child", SYNC_CREATE);
 
-        bcc_val.changed.connect (() => {
-            on_sanitize_recipient_entry (bcc_val);
-            if (bcc_val.text == "") {
-                bcc_button.sensitive = true;
-            } else {
-                bcc_button.sensitive = false;
-            }
-        });
+        // A method, not a lambda: a lambda using the local button would keep the window alive after it closes
+        bcc_val.changed.connect (on_bcc_changed);
 
         from_combo.changed.connect (() => {
             // from_revealer.reveal_child =
@@ -413,25 +418,14 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             has_recipients = to_val.text != "";
         });
 
-        to_val.get_style_context ().changed.connect (() => {
-            unowned Gtk.StyleContext to_grid_style_context = to_grid.get_style_context ();
-            var state = to_grid_style_context.get_state ();
-            if (to_val.has_focus) {
-                state |= Gtk.StateFlags.FOCUSED;
-            } else {
-                state ^= Gtk.StateFlags.FOCUSED;
-            }
-
-            to_grid_style_context.set_state (state);
-        });
-
         if (to != null) {
             to_val.text = to;
         }
 
         unowned var session = Mail.Backend.Session.get_default ();
-        session.signature_changed.connect (() => populate_signature_menu (signature_menu));
-        populate_signature_menu (signature_menu);
+        session.signature_changed.connect (populate_signature_menu);
+        populate_signature_menu ();
+        web_view.image_removed.connect (on_image_removed);
 
         if (mailto_query != null) {
             var result = new Gee.HashMultiMap<string, string> ();
@@ -477,8 +471,46 @@ public class Mail.Composer : Hdy.ApplicationWindow {
                 foreach (var path in result["attachment"]) {
                     var file = path.has_prefix ("file://") ? File.new_for_uri (path) : File.new_for_path (path);
 
-                    attachment_list.append (new Attachment (file, Attachment.DISPOSITION_ATTACHMENT));
+                    add_attachment (new Attachment (file, Attachment.DISPOSITION_ATTACHMENT));
                 }
+            }
+        }
+    }
+
+    private void on_bcc_changed () {
+        on_sanitize_recipient_entry (bcc_val);
+        bcc_button.sensitive = bcc_val.text == "";
+    }
+
+    private void on_ask_available_changed () {
+        if (!Marble.AiGate.get_default ().available) {
+            ask_button.active = false;
+        }
+    }
+
+    // Static, so the list of attachments doesn't hold on to the window
+    private static Gtk.Widget create_attachment_widget (Object item) {
+        return (Attachment) item;
+    }
+
+    private void add_attachment (Attachment attachment) {
+        attachment.removed.connect (remove_attachment);
+        attachment_list.append (attachment);
+    }
+
+    private void remove_attachment (Attachment attachment) {
+        uint position;
+        if (attachment_list.find (attachment, out position)) {
+            attachment_list.remove (position);
+        }
+    }
+
+    private void on_image_removed (string uri) {
+        for (uint i = 0; i < attachment_list.get_n_items (); i++) {
+            var attachment = (Attachment) attachment_list.get_item (i);
+            if (attachment.uri == uri) {
+                attachment_list.remove (i);
+                return;
             }
         }
     }
@@ -498,79 +530,75 @@ public class Mail.Composer : Hdy.ApplicationWindow {
     }
 
     private void on_add_attachment () {
-        var filechooser = new Gtk.FileChooserNative (
-            _("Choose a file"),
-            (Gtk.Window) get_toplevel (),
-            Gtk.FileChooserAction.OPEN,
-            _("Attach"),
-            _("Cancel")
-        );
+        choose_attachment.begin ();
+    }
 
-        if (filechooser.run () == Gtk.ResponseType.ACCEPT) {
-            filechooser.hide ();
-            foreach (unowned File file in filechooser.get_files ()) {
-                attachment_list.append (new Attachment (file, Attachment.DISPOSITION_ATTACHMENT));
-            }
+    private async void choose_attachment () {
+        var filechooser = new Gtk.FileDialog () {
+            title = _("Choose a file"),
+            accept_label = _("Attach"),
+            modal = true
+        };
+
+        try {
+            var file = yield filechooser.open (this, null);
+            add_attachment (new Attachment (file, Attachment.DISPOSITION_ATTACHMENT));
+        } catch (Error e) {
+            // The person closed the dialog
+            debug (e.message);
         }
-
-        filechooser.destroy ();
     }
 
     private void on_insert_image () {
+        insert_image.begin ();
+    }
+
+    private async void insert_image () {
         var image_filter = new Gtk.FileFilter ();
         image_filter.set_filter_name (_("Images"));
         image_filter.add_mime_type ("image/*");
 
-        var filechooser = new Gtk.FileChooserNative (
-            _("Choose an image"),
-            (Gtk.Window) get_toplevel (),
-            Gtk.FileChooserAction.OPEN,
-            _("Insert"),
-            _("Cancel")
-        ) {
-            filter = image_filter,
-            select_multiple = false
+        var filters = new ListStore (typeof (Gtk.FileFilter));
+        filters.append (image_filter);
+
+        var filechooser = new Gtk.FileDialog () {
+            title = _("Choose an image"),
+            accept_label = _("Insert"),
+            default_filter = image_filter,
+            filters = filters,
+            modal = true
         };
 
-        filechooser.response.connect ((response) => {
-            if (response == Gtk.ResponseType.ACCEPT) {
-                var file = filechooser.get_file ();
+        GLib.File file;
+        try {
+            file = yield filechooser.open (this, null);
+        } catch (Error e) {
+            // The person closed the dialog
+            debug (e.message);
+            return;
+        }
 
-                try {
-                    var inpustream = file.read ();
+        try {
+            var inpustream = file.read ();
 
-                    var attachment = new Attachment (file, Attachment.DISPOSITION_INLINE);
-                    attachment_list.append (attachment);
+            var attachment = new Attachment (file, Attachment.DISPOSITION_INLINE);
+            add_attachment (attachment);
 
-                    web_view.add_internal_resource (attachment.uri, inpustream);
-                    web_view.execute_editor_command ("insertImage", attachment.uri);
-
-                    ulong handler = 0;
-                    handler = web_view.image_removed.connect ((uri) => {
-                        if (uri == attachment.uri) {
-                            attachment.destroy ();
-                            web_view.disconnect (handler);
-                        }
-                    });
-                } catch (Error e) {
-                    var error_dialog = new Granite.MessageDialog (
-                        _("Unable to insert image"),
-                        _("There was an unexpected error while trying to insert the image."),
-                        new ThemedIcon ("insert-image"),
-                        Gtk.ButtonsType.CLOSE
-                    ) {
-                        badge_icon = new ThemedIcon ("dialog-error")
-                    };
-                    error_dialog.show_error_details (e.message);
-                    error_dialog.present ();
-                    error_dialog.response.connect (() => error_dialog.destroy ());
-                }
-            }
-
-            filechooser.destroy ();
-        });
-
-        filechooser.show ();
+            web_view.add_internal_resource (attachment.uri, inpustream);
+            web_view.execute_editor_command ("insertImage", attachment.uri);
+        } catch (Error e) {
+            var error_dialog = new Granite.MessageDialog (
+                _("Unable to insert image"),
+                _("There was an unexpected error while trying to insert the image."),
+                new ThemedIcon ("insert-image"),
+                Gtk.ButtonsType.CLOSE
+            ) {
+                badge_icon = new ThemedIcon ("dialog-error")
+            };
+            error_dialog.show_error_details (e.message);
+            error_dialog.present ();
+            error_dialog.response.connect (error_dialog.destroy);
+        }
     }
 
     private void on_mouse_target_changed (WebKit.WebView web_view, WebKit.HitTestResult hit_test, uint mods) {
@@ -579,14 +607,13 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             var hover_url = url != null ? GLib.Uri.unescape_string (url) : null;
 
             if (hover_url == null) {
-                message_url_overlay.hide ();
+                message_url_overlay.visible = false;
             } else {
                 message_url_overlay.label = hover_url;
-                message_url_overlay.no_show_all = false;
-                message_url_overlay.show_all ();
+                message_url_overlay.visible = true;
             }
         } else {
-            message_url_overlay.hide ();
+            message_url_overlay.visible = false;
         }
     }
 
@@ -795,7 +822,7 @@ public class Mail.Composer : Hdy.ApplicationWindow {
                             yield part.content.decode_to_output_stream (output_stream, GLib.Priority.DEFAULT, null);
                         }
 
-                        attachment_list.append (new Attachment (file, Attachment.DISPOSITION_ATTACHMENT));
+                        add_attachment (new Attachment (file, Attachment.DISPOSITION_ATTACHMENT));
                     } catch (Error e) {
                         critical (e.message);
                     }
@@ -820,17 +847,18 @@ public class Mail.Composer : Hdy.ApplicationWindow {
         discard_dialog.add_button (_("Cancel"), Gtk.ResponseType.CANCEL);
 
         var discard_anyway = discard_dialog.add_button (_("Delete Draft"), Gtk.ResponseType.ACCEPT);
-        discard_anyway.get_style_context ().add_class (Gtk.STYLE_CLASS_DESTRUCTIVE_ACTION);
+        discard_anyway.add_css_class (Granite.CssClass.DESTRUCTIVE);
 
         discard_dialog.present ();
-        discard_dialog.response.connect ((response) => {
+        // The dialog is taken from the arguments: a lambda holding it would keep it and the window alive
+        discard_dialog.response.connect ((dialog, response) => {
             if (response == Gtk.ResponseType.ACCEPT) {
                 discard_draft = true;
                 finished ();
                 close ();
             }
 
-            discard_dialog.destroy ();
+            ((Gtk.Window) dialog).destroy ();
         });
     }
 
@@ -854,11 +882,11 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             no_subject_dialog.add_button (_("Don't Send"), Gtk.ResponseType.CANCEL);
 
             var send_anyway = no_subject_dialog.add_button (_("Send Anyway"), Gtk.ResponseType.ACCEPT);
-            send_anyway.get_style_context ().add_class (Gtk.STYLE_CLASS_DESTRUCTIVE_ACTION);
+            send_anyway.add_css_class (Granite.CssClass.DESTRUCTIVE);
 
             no_subject_dialog.present ();
-            no_subject_dialog.response.connect ((response) => {
-                no_subject_dialog.destroy ();
+            no_subject_dialog.response.connect ((dialog, response) => {
+                ((Gtk.Window) dialog).destroy ();
 
                 if (response == Gtk.ResponseType.CANCEL) {
                     sensitive = true;
@@ -892,7 +920,7 @@ public class Mail.Composer : Hdy.ApplicationWindow {
                     badge_icon = new ThemedIcon ("dialog-warning")
                 };
                 warning_dialog.present ();
-                warning_dialog.response.connect (() => warning_dialog.destroy ());
+                warning_dialog.response.connect (warning_dialog.destroy);
             }
 
             discard_draft = true;
@@ -909,7 +937,7 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             };
             error_dialog.show_error_details (e.message);
             error_dialog.present ();
-            error_dialog.response.connect (() => error_dialog.destroy ());
+            error_dialog.response.connect (error_dialog.destroy);
         } finally {
             sensitive = true;
         }
@@ -997,7 +1025,7 @@ public class Mail.Composer : Hdy.ApplicationWindow {
         from_combo.active = 0;
     }
 
-    private void populate_signature_menu (Menu menu) {
+    private void populate_signature_menu () {
         var manage_section = new Menu ();
         var manage_item = new MenuItem (_("Edit Signatures…"), Application.ACTION_PREFIX + Application.ACTION_MANAGE_SIGNATURES);
         manage_section.append_item (manage_item);
@@ -1013,9 +1041,9 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             );
         }
 
-        menu.remove_all ();
-        menu.append_section (null, manage_section);
-        menu.append_section (null, selection_section);
+        signature_menu.remove_all ();
+        signature_menu.append_section (null, manage_section);
+        signature_menu.append_section (null, selection_section);
     }
 
     private void on_insert_signature (Action action, Variant? parameter) {
@@ -1144,6 +1172,8 @@ public class Mail.Composer : Hdy.ApplicationWindow {
         public const string DISPOSITION_ATTACHMENT = "attachment";
         public const string DISPOSITION_INLINE = "inline";
 
+        public signal void removed ();
+
         public GLib.File file { get; construct; }
         public string disposition { get; construct; }
         public string cid { get; construct; }
@@ -1185,13 +1215,12 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             };
 
             var size_label = new Gtk.Label ("(%s)".printf (GLib.format_size (info.get_size ())));
-            size_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+            size_label.add_css_class (Granite.CssClass.DIM);
 
-            var remove_button = new Gtk.Button.from_icon_name ("process-stop-symbolic", Gtk.IconSize.SMALL_TOOLBAR);
-
-            unowned Gtk.StyleContext remove_button_context = remove_button.get_style_context ();
-            remove_button_context.add_class (Gtk.STYLE_CLASS_FLAT);
-            remove_button_context.add_class (Gtk.STYLE_CLASS_DESTRUCTIVE_ACTION);
+            var remove_button = new Gtk.Button.from_icon_name ("process-stop-symbolic");
+            remove_button.add_css_class (Granite.STYLE_CLASS_FLAT);
+            // A red icon, not a filled button
+            remove_button.add_css_class (Granite.CssClass.ERROR);
 
             var box = new Gtk.Box (HORIZONTAL, 3) {
                 margin_top = 3,
@@ -1199,14 +1228,13 @@ public class Mail.Composer : Hdy.ApplicationWindow {
                 margin_start = 3,
                 margin_end = 3
             };
-            box.add (image);
-            box.add (name_label);
-            box.add (size_label);
-            box.add (remove_button);
+            box.append (image);
+            box.append (name_label);
+            box.append (size_label);
+            box.append (remove_button);
 
-            if (disposition == DISPOSITION_INLINE) {
-                no_show_all = true;
-            }
+            // Inline images show in the message itself
+            visible = disposition != DISPOSITION_INLINE;
 
             margin_top = 3;
             margin_bottom = 3;
@@ -1214,10 +1242,9 @@ public class Mail.Composer : Hdy.ApplicationWindow {
             margin_end = 3;
 
             child = box;
-            show_all ();
 
             remove_button.clicked.connect (() => {
-                destroy ();
+                removed ();
             });
         }
 
@@ -1273,7 +1300,7 @@ public class Mail.Composer : Hdy.ApplicationWindow {
 
     private class EntryGrid : Gtk.Grid {
         static construct {
-            set_css_name (Gtk.STYLE_CLASS_ENTRY);
+            set_css_name ("entry");
         }
     }
 
@@ -1304,7 +1331,7 @@ public class Mail.Composer : Hdy.ApplicationWindow {
                 };
                 error_dialog.show_error_details (e.message);
                 error_dialog.present ();
-                error_dialog.response.connect (() => error_dialog.destroy ());
+                error_dialog.response.connect (error_dialog.destroy);
                 return true;
             }
         }

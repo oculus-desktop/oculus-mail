@@ -21,6 +21,9 @@
  */
 
 public class Mail.ConversationItemModel : GLib.Object {
+    // What a row shows may be out of date
+    public signal void changed ();
+
     public string service_uid { get; construct; }
     public unowned Camel.FolderThreadNode? node { get; construct; }
     public Camel.FolderThread thread { get; construct; }

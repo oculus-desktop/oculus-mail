@@ -35,7 +35,7 @@ public class Mail.AccountSavedState : GLib.Object {
         items = new Gee.HashMap<string, FolderItemModel> ();
     }
 
-    public void bind_with_expandable_item (Mail.SourceList.ExpandableItem item) {
+    public void bind_with_expandable_item (Marble.SourceList.ExpandableItem item) {
         if (item is AccountItemModel) {
             settings.bind ("expanded", item, "expanded", SettingsBindFlags.DEFAULT | SettingsBindFlags.GET_NO_CHANGES);
         } else if (item is FolderItemModel) {

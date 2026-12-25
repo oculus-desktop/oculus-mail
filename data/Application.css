@@ -7,12 +7,33 @@
         );
 }
 
+/* A message card is a list row: its content reaches the card's edges */
+row.card,
+row.card > box,
+row.folder-row > box {
+    padding: 0;
+}
+
 .card.collapsed {
     margin-bottom: -64px;
 }
 
-.conversation-list-item {
-    box-shadow: 0 -1px 0 @menu_separator;
+/* The header holds only the search entry and its buttons, so its empty ends take no room */
+.conversation-list-header box.start,
+.conversation-list-header box.end {
+    margin: 0;
+}
+
+/* An accent colored menu button colors its icon too, which shows that a filter is on */
+.conversation-list-header menubutton.accent > button {
+    color: inherit;
+}
+
+/* Rows are as tall as their content and reach both edges */
+.conversation-list > row {
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
 }
 
 affordance {
@@ -47,12 +68,28 @@ affordance.trash {
     color: mix(@theme_fg_color, @error_color, 0.6);
 }
 
+/* The signature dialog's sidebar. Granite draws no selection for a plain list */
+.signature-list > row {
+    margin: 0;
+    border-radius: 0;
+    padding: 8px 14px;
+}
+
+.signature-list > row:selected {
+    background-color: color-mix(in srgb, var(--fg-color) 12%, transparent);
+    color: inherit;
+}
+
 entry button,
 entry entry {
 	border: none;
 	box-shadow: none;
 	background: none;
 	padding: 0;
+}
+
+entry.recipients {
+    border-spacing: 0;
 }
 
 entry button label {
@@ -65,11 +102,11 @@ entry button:hover label {
 }
 
 entry button:focus {
-    background-color: alpha(@text_color, 0.15);
+    background-color: color-mix(in srgb, var(--fg-color) 15%, transparent);
 }
 
 entry button:checked label {
-    color: @accent_color;
+    color: var(--accent-color);
     opacity: 1;
 }
 

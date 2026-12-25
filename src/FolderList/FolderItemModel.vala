@@ -5,7 +5,7 @@
  * Authored by: Corentin Noël <corentin@elementary.io>
  */
 
-public class Mail.FolderItemModel : Mail.SourceList.ExpandableItem {
+public class Mail.FolderItemModel : Marble.SourceList.ExpandableItem {
     public signal void start_edit ();
 
     public Backend.Account account { get; construct; }
@@ -42,21 +42,22 @@ public class Mail.FolderItemModel : Mail.SourceList.ExpandableItem {
         cancellable.cancel ();
     }
 
-    public override Gtk.Menu? get_context_menu () {
-        var menu = new Gtk.Menu ();
+    public override GLib.Menu? get_context_menu () {
+        // The folder list carries these out, finding the folder again by account and name
+        var target = new Variant ("(ss)", account.service.uid, folder_info.full_name);
 
-        var refresh_item = new Gtk.MenuItem.with_label (_("Refresh folder"));
-        refresh_item.activate.connect (() => refresh.begin ());
-        menu.add (refresh_item);
+        var menu = new GLib.Menu ();
+        var refresh_item = new GLib.MenuItem (_("Refresh folder"), null);
+        refresh_item.set_action_and_target_value (FolderList.ACTION_PREFIX + FolderList.ACTION_REFRESH_FOLDER, target);
+        menu.append_item (refresh_item);
 
         if (!is_special_folder) {
-            var rename_item = new Gtk.MenuItem.with_label (_("Rename folder"));
-            rename_item.activate.connect (() => start_edit ());
-            menu.add (new Gtk.SeparatorMenuItem ());
-            menu.add (rename_item);
+            var rename_item = new GLib.MenuItem (_("Rename folder"), null);
+            rename_item.set_action_and_target_value (FolderList.ACTION_PREFIX + FolderList.ACTION_RENAME_FOLDER, target);
+            var rename_section = new GLib.Menu ();
+            rename_section.append_item (rename_item);
+            menu.append_section (null, rename_section);
         }
-
-        menu.show_all ();
 
         return menu;
     }
@@ -115,7 +116,7 @@ public class Mail.FolderItemModel : Mail.SourceList.ExpandableItem {
         }
     }
 
-    private async void refresh () {
+    public async void refresh () {
         var offlinestore = (Camel.Store)account.service;
         try {
             var folder = yield offlinestore.get_folder (folder_info.full_name, 0, GLib.Priority.DEFAULT, cancellable);

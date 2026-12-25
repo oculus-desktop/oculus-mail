@@ -43,8 +43,9 @@ public class Mail.WebView : WebKit.WebView {
     static construct {
         unowned WebKit.WebContext context = WebKit.WebContext.get_default ();
         unowned string? webkit_extension_path_env = Environment.get_variable ("WEBKIT_EXTENSION_PATH");
-        context.set_web_extensions_directory (webkit_extension_path_env ?? WEBKIT_EXTENSION_PATH);
-        context.set_sandbox_enabled (true);
+        context.initialize_web_process_extensions.connect ((web_context) => {
+            web_context.set_web_process_extensions_directory (webkit_extension_path_env ?? WEBKIT_EXTENSION_PATH);
+        });
 
         context.register_uri_scheme ("cid", (req) => {
             WebView? view = req.get_web_view () as WebView;
@@ -68,9 +69,13 @@ public class Mail.WebView : WebKit.WebView {
             resource.finished.connect (() => update_height ());
         });
 
-        key_release_event.connect (() => {
+        var key_controller = new Gtk.EventControllerKey () {
+            propagation_phase = Gtk.PropagationPhase.CAPTURE
+        };
+        key_controller.key_released.connect (() => {
             body_html_changed = true;
         });
+        add_controller (key_controller);
     }
 
     public WebView () {
@@ -79,12 +84,9 @@ public class Mail.WebView : WebKit.WebView {
         setts.enable_fullscreen = false;
         setts.enable_html5_database = false;
         setts.enable_html5_local_storage = false;
-        setts.enable_java = false;
         setts.enable_javascript = false;
         setts.enable_media_stream = false;
-        setts.enable_offline_web_application_cache = false;
         setts.enable_page_cache = false;
-        setts.enable_plugins = false;
 
         Object (settings: setts);
     }
@@ -167,9 +169,9 @@ public class Mail.WebView : WebKit.WebView {
             type == WebKit.PolicyDecisionType.NEW_WINDOW_ACTION) {
             var nav_policy = (WebKit.NavigationPolicyDecision) policy;
             if (nav_policy.navigation_action.get_navigation_type () == WebKit.NavigationType.LINK_CLICKED) {
-                link_activated (nav_policy.navigation_action.get_request ().uri);
+                link_activated (nav_policy.navigation_action.get_request ().get_uri ());
             } else if (nav_policy.navigation_action.get_navigation_type () == WebKit.NavigationType.OTHER) {
-                if (nav_policy.navigation_action.get_request ().uri == INTERNAL_URL_BODY) {
+                if (nav_policy.navigation_action.get_request ().get_uri () == INTERNAL_URL_BODY) {
                     policy.use ();
                     return Gdk.EVENT_STOP;
                 }

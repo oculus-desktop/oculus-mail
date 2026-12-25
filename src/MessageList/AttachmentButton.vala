@@ -30,6 +30,7 @@ public class AttachmentButton : Gtk.FlowBoxChild {
     private Gtk.Image preview_image;
     private Gtk.Label name_label;
     private Gtk.Label size_label;
+    private Gtk.PopoverMenu? menu;
 
     public AttachmentButton (Camel.MimePart mime_part, GLib.Cancellable loading_cancellable) {
         Object (mime_part: mime_part,
@@ -43,8 +44,9 @@ public class AttachmentButton : Gtk.FlowBoxChild {
         margin_start = 6;
         margin_end = 6;
 
+        // These handlers are methods, not lambdas: a lambda here would keep the button alive for ever
         var open_action = new SimpleAction (ACTION_OPEN, null);
-        open_action.activate.connect (() => activate ());
+        open_action.activate.connect (on_open);
         var save_as_action = new SimpleAction (ACTION_SAVE_AS, null);
         save_as_action.activate.connect (on_save_as);
 
@@ -57,7 +59,11 @@ public class AttachmentButton : Gtk.FlowBoxChild {
         context_menu_model.append (_("Open"), ACTION_PREFIX + ACTION_OPEN);
         context_menu_model.append (_("Save As…"), ACTION_PREFIX + ACTION_SAVE_AS);
 
-        var menu = new Gtk.Menu.from_model (context_menu_model);
+        menu = new Gtk.PopoverMenu.from_model (context_menu_model) {
+            has_arrow = false,
+            halign = START
+        };
+        menu.set_parent (this);
 
         var grid = new Gtk.Grid () {
             margin_top = 6,
@@ -71,7 +77,8 @@ public class AttachmentButton : Gtk.FlowBoxChild {
         var glib_type = GLib.ContentType.from_mime_type (mime_type);
         var content_icon = GLib.ContentType.get_icon (glib_type);
 
-        preview_image = new Gtk.Image.from_gicon (content_icon, Gtk.IconSize.DND) {
+        preview_image = new Gtk.Image.from_gicon (content_icon) {
+            pixel_size = 32,
             valign = Gtk.Align.CENTER
         };
 
@@ -82,7 +89,7 @@ public class AttachmentButton : Gtk.FlowBoxChild {
         size_label = new Gtk.Label (null) {
             xalign = 0
         };
-        size_label.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        size_label.add_css_class (Granite.CssClass.DIM);
 
         new Thread<void*> (null, () => {
             string? size_text = null;
@@ -98,7 +105,7 @@ public class AttachmentButton : Gtk.FlowBoxChild {
                     size_label.label = size_text;
                 } else {
                     size_label.label = _("Unknown");
-                    size_label.get_style_context ().add_class (Gtk.STYLE_CLASS_ERROR);
+                    size_label.add_css_class (Granite.CssClass.ERROR);
                 }
 
                 return GLib.Source.REMOVE;
@@ -111,50 +118,60 @@ public class AttachmentButton : Gtk.FlowBoxChild {
         grid.attach (name_label, 1, 0, 1, 1);
         grid.attach (size_label, 1, 1, 1, 1);
 
-        var event_box = new Gtk.EventBox () {
-            child = grid
-        };
+        child = grid;
 
-        child = event_box;
-        show_all ();
-
-        var gesture_click = new Gtk.GestureMultiPress (event_box) {
+        var gesture_click = new Gtk.GestureClick () {
             button = 0
         };
+        gesture_click.pressed.connect (on_pressed);
+        add_controller (gesture_click);
+    }
 
-        gesture_click.pressed.connect ((gesture, n_press, x, y) => {
-            var sequence = gesture.get_current_sequence ();
-            var event = gesture.get_last_event (sequence);
-            if (event.triggers_context_menu ()) {
-                menu.attach_widget = this;
-                menu.popup_at_pointer ();
-            } else {
-                activate ();
-            }
+    public override void size_allocate (int width, int height, int baseline) {
+        base.size_allocate (width, height, baseline);
+        menu.present ();
+    }
 
-            gesture_click.set_state (CLAIMED);
-            gesture.reset ();
-        });
+    public override void dispose () {
+        if (menu != null) {
+            menu.unparent ();
+            menu = null;
+        }
+
+        base.dispose ();
+    }
+
+    private void on_pressed (Gtk.GestureClick gesture, int n_press, double x, double y) {
+        if (gesture.get_current_event ().triggers_context_menu ()) {
+            menu.pointing_to = Gdk.Rectangle () { x = (int) x, y = (int) y, width = 1, height = 1 };
+            menu.popup ();
+        } else {
+            activate ();
+        }
+
+        gesture.set_state (CLAIMED);
+        gesture.reset ();
+    }
+
+    private void on_open () {
+        activate ();
     }
 
     private void on_save_as () {
-        Gtk.Window? parent_window = get_toplevel () as Gtk.Window;
-        var chooser = new Gtk.FileChooserNative (
-            null,
-            parent_window,
-            Gtk.FileChooserAction.SAVE,
-            _("Save"),
-            _("Cancel")
-        );
+        var dialog = new Gtk.FileDialog () {
+            accept_label = _("Save"),
+            initial_name = mime_part.get_filename ()
+        };
 
-        chooser.set_current_name (mime_part.get_filename ());
-        chooser.do_overwrite_confirmation = true;
-
-        if (chooser.run () == Gtk.ResponseType.ACCEPT) {
-            write_to_file.begin (chooser.get_file ());
-        }
-
-        chooser.destroy ();
+        dialog.save.begin (get_root () as Gtk.Window, null, (obj, res) => {
+            try {
+                write_to_file.begin (dialog.save.end (res));
+            } catch (Error e) {
+                if (!(e is Gtk.DialogError.DISMISSED)) {
+                    warning ("Could not choose where to save: %s", e.message);
+                }
+            }
+        });
     }
 
     private async void write_to_file (GLib.File file) {

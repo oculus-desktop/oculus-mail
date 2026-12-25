@@ -23,6 +23,8 @@ public class Mail.Signature : Gtk.ListBoxRow {
     public string uid { get; private set; }
     public bool is_deleted { get { return timeout_id != 0; } }
 
+    public signal void deleted ();
+
     private E.Source signature_source;
     private uint timeout_id = 0;
 
@@ -45,8 +47,7 @@ public class Mail.Signature : Gtk.ListBoxRow {
         };
         bind_property ("title", label, "label");
 
-        add (label);
-        show_all ();
+        child = label;
     }
 
     public async void save () {
@@ -98,7 +99,7 @@ public class Mail.Signature : Gtk.ListBoxRow {
 
         try {
             yield signature_source.remove (null);
-            destroy ();
+            deleted ();
         } catch (Error e) {
             warning ("Failed to delete signature '%s': %s", title, e.message);
         }

@@ -17,7 +17,7 @@
 * Boston, MA 02110-1301 USA
 */
 
- public class Mail.SessionItemModel : Mail.SourceList.ExpandableItem {
+ public class Mail.SessionItemModel : Marble.SourceList.ExpandableItem {
     public Mail.Backend.Session session { get; construct; }
 
     public SessionItemModel (Mail.Backend.Session session) {
