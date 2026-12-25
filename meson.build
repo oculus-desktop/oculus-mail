@@ -93,3 +93,21 @@ subdir('po')
 if get_option('documentation')
     subdir('docs')
 endif
+
+# Tests of the parts with no UI. Defined here, not in tests/, because valac can't compile a source from a sibling folder.
+# GSettings stays in memory and reads the schemas compiled here
+test_schemas = custom_target('test-schemas',
+    output: 'gschemas.compiled',
+    depend_files: files('data/com.oculusdesktop.mail.gschema.xml', 'data/io.elementary.mail.gschema.xml'),
+    command: [find_program('glib-compile-schemas'), '--targetdir=@OUTDIR@', meson.project_source_root() / 'data'],
+    build_by_default: true
+)
+
+test('settings-migration',
+    executable('settings-migration-test',
+        files('tests/SettingsMigrationTest.vala', 'src/SettingsMigration.vala'),
+        dependencies: [glib_dep, gobject_dep, dependency('gio-2.0')]
+    ),
+    depends: test_schemas,
+    env: ['GSETTINGS_BACKEND=memory', 'GSETTINGS_SCHEMA_DIR=' + meson.current_build_dir()]
+)

@@ -1,35 +1,29 @@
-# Mail
-[![Translation status](https://l10n.elementary.io/widgets/mail/-/svg-badge.svg)](https://l10n.elementary.io/projects/mail/?utm_source=widget)
+# Oculus Mail
 
-![Mail Screenshot](data/screenshot.png?raw=true)
+The mail app of Oculus Desktop (`com.oculusdesktop.mail`): conversations over Evolution Data Server, with optional
+help from the model that runs on your computer (Ask, search in plain words, hints for mail that may need a reply).
 
-## Building, Testing, and Installation
+Oculus Mail is a fork of [elementary Mail](https://github.com/elementary/mail), based on upstream commit `698f80e5`
+(after 8.0.2). It is versioned with the platform. Upstream changes are merged by hand:
 
-You'll need the following dependencies:
-* libcamel1.2-dev
-* libedataserver1.2-dev
-* libedataserverui1.2-dev >=3.45.1
-* libfolks-dev
-* libgee-0.8-dev
-* libglib2.0-dev
-* libgranite-dev >= 6.0.0
-* libhandy-1-dev >= 1.1.90
-* libjson-glib-dev
-* libportal-dev
-* libportal-gtk3-dev
-* libwebkit2gtk-4.1-dev
-* meson
-* valac
+```bash
+git fetch upstream
+git merge upstream/master
+```
 
-Run `meson build` to configure the build environment and then change to the build directory and run `ninja` to build
+Changes are not sent to elementary.
 
-    meson build --prefix=/usr
-    cd build
-    ninja
+## Building
 
-To install, use `ninja install`, then execute with `com.oculusdesktop.mail`
+It builds against the Oculus Platform and SDK 27.0:
 
-    sudo ninja install
-    com.oculusdesktop.mail
+```bash
+flatpak run org.flatpak.Builder --user --install --force-clean build-flatpak com.oculusdesktop.mail.yml
+```
 
-You might want to set the `WEBKIT_EXTENSION_PATH` environment variable to the `webkit-extension` build folder in order to test the application without installing it
+## Tests
+
+```bash
+meson setup build
+meson test -C build
+```
