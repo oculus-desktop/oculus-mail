@@ -16,11 +16,15 @@ private void test_copies_what_was_set () {
     clear (to);
 
     from.set_int ("paned-start-position", 250);
+    from.set ("window-size", "(ii)", 1122, 848);
     from.set_strv ("remote-images-whitelist", { "a@example.com" });
     Mail.SettingsMigration.migrate_app (from, to);
 
     assert (to.get_int ("paned-start-position") == 250);
     assert (to.get_strv ("remote-images-whitelist")[0] == "a@example.com");
+    int width, height;
+    to.get ("window-size", "(ii)", out width, out height);
+    assert (width == 1024 && height == 750);
     // What was never set stays at its default rather than being written
     assert (to.get_user_value ("paned-end-position") == null);
 
