@@ -49,7 +49,10 @@ public class Mail.FolderList : Gtk.Box {
 
         session_source_item = new Mail.SessionItemModel (session);
 
-        source_list = new Marble.SourceList ();
+        // Opening a folder's menu doesn't open the folder
+        source_list = new Marble.SourceList () {
+            select_on_secondary_click = false
+        };
         source_list.root.add (session_source_item);
 
         source_list.vexpand = true;

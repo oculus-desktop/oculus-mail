@@ -167,3 +167,9 @@ headerbar entry.search > image:first-child {
 .source-list row:not(:hover) > box > image:last-child {
     opacity: 0;
 }
+
+.composer-fields entry {
+    min-height: 0;
+    padding-top: 3px;
+    padding-bottom: 3px;
+}

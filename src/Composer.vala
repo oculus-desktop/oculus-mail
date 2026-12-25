@@ -102,13 +102,6 @@ public class Mail.Composer : Gtk.ApplicationWindow {
         application.set_accels_for_action (ACTION_PREFIX + ACTION_ADD_ATTACHMENT, {"<Alt>I", "<Shift><Control>A"});
         application.set_accels_for_action (ACTION_PREFIX + ACTION_SEND, {"<Control>Return"});
 
-        foreach (unowned var window in application.get_windows ()) {
-            if (window is MainWindow) {
-                transient_for = window;
-                break;
-            }
-        }
-
         // Empty until the subject changes
         header_title = new Gtk.Label ("") {
             ellipsize = END,
@@ -231,6 +224,7 @@ public class Mail.Composer : Gtk.ApplicationWindow {
             margin_bottom = 6,
             margin_start = 6
         };
+        recipient_grid.add_css_class ("composer-fields");
         recipient_grid.attach (from_revealer, 0, 0, 2);
         recipient_grid.attach (to_label, 0, 1);
         recipient_grid.attach (to_grid, 1, 1);
