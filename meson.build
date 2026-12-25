@@ -28,6 +28,8 @@ webkit2_web_extension_dep = dependency('webkit2gtk-web-extension-4.1')
 libportal_dep = dependency('libportal')
 libportal_gtk_dep = dependency('libportal-gtk3')
 folks_dep = dependency('folks')
+marble_dep = dependency('marble-6')
+marble_core_dep = dependency('marble-core-1')
 m_dep = meson.get_compiler('c').find_library('m')
 
 webkit2_extension_path = join_paths(get_option('prefix'), get_option('libdir'), meson.project_name(), 'webkit2')
@@ -45,6 +47,8 @@ dependencies = [
     libportal_gtk_dep,
     webkit2_dep,
     folks_dep,
+    marble_dep,
+    marble_core_dep,
     m_dep
 ]
 

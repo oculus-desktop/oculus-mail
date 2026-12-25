@@ -19,6 +19,20 @@
  */
 
 public class Mail.Utils {
+    // The readable text of a message body, for the model: tags removed, line breaks kept, entities decoded.
+    public static string html_to_text (string html, int max_chars = 8000) {
+        try {
+            var text = new Regex ("<(style|script|head)[^>]*>.*?</\\1>", RegexCompileFlags.DOTALL | RegexCompileFlags.CASELESS).replace (html, -1, 0, "");
+            text = new Regex ("<br[^>]*>|</(p|div|li|tr|h[1-6]|blockquote)>", RegexCompileFlags.CASELESS).replace (text, -1, 0, "\n");
+            text = new Regex ("<[^>]*>").replace (text, -1, 0, "");
+            text = text.replace ("&nbsp;", " ").replace ("&lt;", "<").replace ("&gt;", ">").replace ("&quot;", "\"").replace ("&#39;", "'").replace ("&amp;", "&");
+            text = new Regex ("\n{3,}").replace (text, -1, 0, "\n\n").strip ();
+            return text.length > max_chars ? text.substring (0, max_chars) : text;
+        } catch (Error e) {
+            warning ("Could not read the message text: %s", e.message);
+            return "";
+        }
+    }
 
     public delegate bool AcceptAddress (string address);
     public static string get_reply_addresses (string raw_addresses, AcceptAddress should_add) {
