@@ -246,7 +246,11 @@ public class Mail.SignatureDialog : Hdy.ApplicationWindow {
 
     private async void set_selected_signature (Signature? signature) {
         if (current_signature != null) {
-            current_signature.content = yield web_view.get_body_html ();
+            // Nothing comes back when the page cannot be asked: what was there is kept
+            var body = yield web_view.get_body_html ();
+            if (body != null) {
+                current_signature.content = body;
+            }
             yield current_signature.save ();
         }
 

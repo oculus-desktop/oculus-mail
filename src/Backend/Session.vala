@@ -33,6 +33,8 @@ public class Mail.Backend.Session : Camel.Session {
     public signal void signature_changed ();
 
     private bool started = false;
+    private bool starting = false;
+    private signal void start_finished ();
     private E.SourceRegistry registry;
     private Gee.LinkedList<Account> accounts;
 
@@ -56,14 +58,23 @@ public class Mail.Backend.Session : Camel.Session {
     public async void start () {
         if (started) {
             debug ("Camel.Session is already started.");
+            // Whoever else asked first may still be connecting: the accounts are not there until it is done
+            if (starting) {
+                ulong handler = start_finished.connect (() => Idle.add (start.callback));
+                yield;
+                disconnect (handler);
+            }
             return;
         }
         started = true;
+        starting = true;
 
         try {
             registry = yield new E.SourceRegistry (null);
         } catch (Error e) {
             critical (e.message);
+            starting = false;
+            start_finished ();
             return;
         }
 
@@ -79,6 +90,9 @@ public class Mail.Backend.Session : Camel.Session {
         });
         registry.source_removed.connect (check_for_signature_change);
         registry.source_changed.connect (check_for_signature_change);
+
+        starting = false;
+        start_finished ();
     }
 
     public override bool authenticate_sync (Camel.Service service, string? mechanism, GLib.Cancellable? cancellable = null) throws GLib.Error {
@@ -645,7 +659,8 @@ public class Mail.Backend.Session : Camel.Session {
             signature_source.get_extension (E.SOURCE_EXTENSION_MAIL_SIGNATURE);
 
             yield registry.commit_source (signature_source, null);
-            yield signature_source.mail_signature_replace ("", "".length, GLib.Priority.DEFAULT, null);
+            // A line break, not nothing: Evolution copies the text for its worker and gets no copy at all of an empty one
+            yield signature_source.mail_signature_replace ("\n", 1, GLib.Priority.DEFAULT, null);
             return registry.ref_source (uid);
         } catch (Error e) {
             warning ("Failed to commit the new signature source: %s", e.message);

@@ -9,40 +9,54 @@ private void clear (GLib.Settings settings) {
     }
 }
 
+// The old and the new settings, both emptied before each case
+private class Fixture {
+    public GLib.Settings from;
+    public GLib.Settings to;
+
+    public Fixture (GLib.Settings from, GLib.Settings to) {
+        this.from = from;
+        this.to = to;
+        clear (from);
+        clear (to);
+    }
+}
+
 private void test_copies_what_was_set () {
-    var from = new GLib.Settings ("io.elementary.mail");
-    var to = new GLib.Settings ("com.oculusdesktop.mail");
-    clear (from);
-    clear (to);
+    var fixture = new Fixture (new GLib.Settings ("io.elementary.mail"), new GLib.Settings ("com.oculusdesktop.mail"));
+    var from = fixture.from;
+    var to = fixture.to;
 
     from.set_int ("paned-start-position", 250);
     from.set_strv ("remote-images-whitelist", { "a@example.com" });
     Mail.SettingsMigration.migrate_app (from, to);
 
-    assert (to.get_int ("paned-start-position") == 250);
-    assert (to.get_strv ("remote-images-whitelist")[0] == "a@example.com");
+    assert_cmpint (to.get_int ("paned-start-position"), CompareOperator.EQ, 250);
+    assert_cmpstr (to.get_strv ("remote-images-whitelist")[0], CompareOperator.EQ, "a@example.com");
     // What was never set stays at its default rather than being written
-    assert (to.get_user_value ("paned-end-position") == null);
+    assert_null (to.get_user_value ("paned-end-position"));
 
     // Only once: a later reset is not undone
     to.reset ("paned-start-position");
     Mail.SettingsMigration.migrate_app (from, to);
-    assert (to.get_int ("paned-start-position") == 190);
+    assert_cmpint (to.get_int ("paned-start-position"), CompareOperator.EQ, 190);
 }
 
 private void test_account_keeps_its_own_value () {
-    var from = new GLib.Settings.with_path ("io.elementary.mail.accounts", "/io/elementary/mail/accounts/one/");
-    var to = new GLib.Settings.with_path ("com.oculusdesktop.mail.accounts", "/com/oculusdesktop/mail/accounts/one/");
-    clear (from);
-    clear (to);
+    var fixture = new Fixture (
+        new GLib.Settings.with_path ("io.elementary.mail.accounts", "/io/elementary/mail/accounts/one/"),
+        new GLib.Settings.with_path ("com.oculusdesktop.mail.accounts", "/com/oculusdesktop/mail/accounts/one/")
+    );
+    var from = fixture.from;
+    var to = fixture.to;
 
     from.set_boolean ("expanded", false);
     from.set_strv ("expanded-folders", { "INBOX" });
     to.set_strv ("expanded-folders", { "Sent" });
     Mail.SettingsMigration.copy (from, to);
 
-    assert (!to.get_boolean ("expanded"));
-    assert (to.get_strv ("expanded-folders")[0] == "Sent");
+    assert_false (to.get_boolean ("expanded"));
+    assert_cmpstr (to.get_strv ("expanded-folders")[0], CompareOperator.EQ, "Sent");
 }
 
 public int main (string[] args) {

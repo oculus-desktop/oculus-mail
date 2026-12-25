@@ -16,3 +16,6 @@ pkgconfig(marble-6)
 pkgconfig(marble-core-1)
 pkgconfig(webkit2gtk-4.1)
 pkgconfig(webkit2gtk-web-extension-4.1)
+# The app test runs these, and skips without them
+python3
+evolution-data-server

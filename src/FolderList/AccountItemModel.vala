@@ -114,11 +114,22 @@ public class Mail.AccountItemModel : Mail.SourceList.ExpandableItem, Mail.Source
     private void show_info (Camel.FolderInfo? _folderinfo, Mail.SourceList.ExpandableItem item) {
         var folderinfo = _folderinfo;
         while (folderinfo != null) {
-            var folder_item = new FolderItemModel (account, folderinfo);
+            // A folder can be announced as created while the whole list is still being read: it is only shown once
+            var folder_item = folder_items[folderinfo.full_name];
+            if (folder_item != null) {
+                folder_item.folder_info = folderinfo;
+                if (folderinfo.child != null) {
+                    show_info ((Camel.FolderInfo?) folderinfo.child, folder_item);
+                }
+                folderinfo = (Camel.FolderInfo?) folderinfo.next;
+                continue;
+            }
 
+            folder_item = new FolderItemModel (account, folderinfo);
             saved_state.bind_with_expandable_item (folder_item);
             folder_items[folderinfo.full_name] = folder_item;
-            folder_item.start_edit.connect (() => start_edit (folder_item));
+            var shown = folder_item;
+            folder_item.start_edit.connect (() => start_edit (shown));
 
             if (folderinfo.child != null) {
                 show_info ((Camel.FolderInfo?) folderinfo.child, folder_item);

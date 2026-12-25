@@ -552,7 +552,9 @@ public class Mail.ConversationList : Gtk.Box {
                             hints.add (build_hint_row (batch_items[k], verdicts[k]));
                         }
                     }
-                    hints.show_all ();
+                    // Not show_all () on the list itself: its no_show_all would make that do nothing
+                    hints.foreach ((row) => row.show_all ());
+                    hints.show ();
                     batch_items.clear ();
                     batch_texts = new string[0];
                 }
@@ -717,16 +719,15 @@ public class Mail.ConversationList : Gtk.Box {
 
     public async void refresh_folder (GLib.Cancellable? cancellable = null) {
         refresh_stack.set_visible_child_name ("spinner");
-        lock (folders) {
-            foreach (var folder in folders.values) {
-                try {
-                    yield folder.refresh_info (GLib.Priority.DEFAULT, cancellable);
-                } catch (Error e) {
-                    warning ("Error fetching messages for '%s' from '%s': %s",
-                    folder.display_name,
-                    folder.parent_store.display_name,
-                    e.message);
-                }
+        // Over a copy: another folder can be opened while these are still being fetched
+        foreach (var folder in open_folders ().values) {
+            try {
+                yield folder.refresh_info (GLib.Priority.DEFAULT, cancellable);
+            } catch (Error e) {
+                warning ("Error fetching messages for '%s' from '%s': %s",
+                folder.display_name,
+                folder.parent_store.display_name,
+                e.message);
             }
         }
         refresh_stack.set_visible_child_name ("button");
