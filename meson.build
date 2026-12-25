@@ -111,3 +111,27 @@ test('settings-migration',
     depends: test_schemas,
     env: ['GSETTINGS_BACKEND=memory', 'GSETTINGS_SCHEMA_DIR=' + meson.current_build_dir()]
 )
+
+# The program's own sources, driven by tests/ProgramTest.vala. Its main() is renamed out of the way, and
+# tests/entry.c calls the test's instead.
+test_entry = static_library('test-entry', 'tests/entry.c', build_by_default: false)
+
+program_test_sources = []
+foreach source : vala_files
+    program_test_sources += source
+endforeach
+
+test('program',
+    executable('program-test',
+        program_test_sources,
+        files('tests/ProgramTest.vala'),
+        config_file,
+        asresources,
+        dependencies: dependencies,
+        c_args: ['-Dmain=mail_program_main', '-DWEBKIT_EXTENSION_PATH="' + webkit2_extension_path + '"'],
+        link_whole: test_entry,
+        build_by_default: false
+    ),
+    env: ['GSETTINGS_BACKEND=memory', 'GSETTINGS_SCHEMA_DIR=' + meson.current_build_dir()],
+    depends: test_schemas
+)
