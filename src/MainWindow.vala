@@ -75,7 +75,7 @@ public class Mail.MainWindow : Hdy.ApplicationWindow {
         Object (
             application: application,
             height_request: 600,
-            icon_name: "io.elementary.mail",
+            icon_name: "com.oculusdesktop.mail",
             width_request: 800,
             title: _("Mail")
         );

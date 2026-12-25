@@ -31,7 +31,7 @@ public class Mail.WebView : WebKit.WebView {
     public bool body_html_changed { get; private set; default = false; }
 
     private const string INTERNAL_URL_BODY = "elementary-mail:body";
-    private const string SERVER_BUS_NAME = "io.elementary.mail.WebViewServer";
+    private const string SERVER_BUS_NAME = "com.oculusdesktop.mail.WebViewServer";
 
     private Gee.Map<string, InputStream> internal_resources;
 

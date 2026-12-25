@@ -23,7 +23,7 @@ public class Mail.Application : Gtk.Application {
 
     public Application () {
         Object (
-            application_id: "io.elementary.mail",
+            application_id: "com.oculusdesktop.mail",
             flags: ApplicationFlags.HANDLES_COMMAND_LINE
         );
     }
@@ -208,7 +208,7 @@ public class Mail.Application : Gtk.Application {
         Xdp.Parent? parent = active_window != null ? Xdp.parent_new_gtk (active_window) : null;
 
         var command = new GenericArray<weak string> ();
-        command.add ("io.elementary.mail");
+        command.add ("com.oculusdesktop.mail");
         command.add ("--background");
 
         try {

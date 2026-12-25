@@ -1,8 +1,8 @@
 [Desktop Entry]
 Name=Mail
 Comment=Send and receive mail
-Exec=io.elementary.mail %U
-Icon=io.elementary.mail
+Exec=com.oculusdesktop.mail %U
+Icon=com.oculusdesktop.mail
 Keywords=Email;E-mail;Mail;
 Terminal=false
 Type=Application
@@ -14,5 +14,5 @@ Actions=Compose;
 
 [Desktop Action Compose]
 Name=Compose Message
-Exec=io.elementary.mail mailto:
+Exec=com.oculusdesktop.mail mailto:
 Icon=mail-message-new

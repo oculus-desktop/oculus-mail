@@ -27,9 +27,9 @@ Run `meson build` to configure the build environment and then change to the buil
     cd build
     ninja
 
-To install, use `ninja install`, then execute with `io.elementary.mail`
+To install, use `ninja install`, then execute with `com.oculusdesktop.mail`
 
     sudo ninja install
-    io.elementary.mail
+    com.oculusdesktop.mail
 
 You might want to set the `WEBKIT_EXTENSION_PATH` environment variable to the `webkit-extension` build folder in order to test the application without installing it

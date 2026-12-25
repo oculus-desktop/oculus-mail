@@ -232,7 +232,7 @@ public class Mail.Composer : Hdy.ApplicationWindow {
 
         web_view = new WebView ();
         try {
-            var template = resources_lookup_data ("/io/elementary/mail/blank-message-template.html", ResourceLookupFlags.NONE);
+            var template = resources_lookup_data ("/com/oculusdesktop/mail/blank-message-template.html", ResourceLookupFlags.NONE);
             web_view.load_html ((string)template.get_data ());
         } catch (Error e) {
             warning ("Failed to load blank message template: %s", e.message);

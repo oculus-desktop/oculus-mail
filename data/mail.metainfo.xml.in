@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Copyright 2017-2021 elementary, Inc. <contact@elementary.io> -->
 <component type="desktop-application">
-  <id>io.elementary.mail</id>
-  <launchable type="desktop-id">io.elementary.mail.desktop</launchable>
-  <translation type="gettext">io.elementary.mail</translation>
+  <id>com.oculusdesktop.mail</id>
+  <launchable type="desktop-id">com.oculusdesktop.mail.desktop</launchable>
+  <translation type="gettext">com.oculusdesktop.mail</translation>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0</project_license>
 
@@ -19,16 +19,9 @@
       <li>Powerful HTML composer that saves drafts to the server</li>
       <li>Works with Gmail, Yahoo! Mail, and other popular IMAP servers</li>
     </ul>
+    <p>Based on upstream work by elementary, Inc.</p>
   </description>
 
-  <screenshots>
-    <screenshot type="default">
-      <image>https://raw.githubusercontent.com/elementary/mail/8.0.0/data/screenshot.png</image>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/elementary/mail/8.0.0/data/screenshot-compose.png</image>
-    </screenshot>
-  </screenshots>
 
   <branding>
     <color type="primary">#ffe16b</color>
@@ -44,7 +37,7 @@
   </content_rating>
 
   <provides>
-      <binary>io.elementary.mail</binary>
+      <binary>com.oculusdesktop.mail</binary>
   </provides>
 
   <recommends>
@@ -56,17 +49,14 @@
     <control>touch</control>
   </supports>
 
-  <url type="homepage">https://elementary.io/</url>
-  <url type="bugtracker">https://github.com/elementary/mail/issues</url>
-  <url type="donation">https://elementary.io/get-involved#funding</url>
-  <url type="help">https://github.com/elementary/mail/discussions/categories/q-a</url>
-  <url type="translate">https://l10n.elementary.io/engage/mail</url>
+  <url type="homepage">https://oculusdesktop.com/</url>
+  <url type="bugtracker">https://github.com/oculus-desktop/os-image/issues</url>
+  <url type="help">https://oculusdesktop.com/help</url>
 
-  <developer id="org.elementaryos">
-    <name>elementary, Inc.</name>
+  <developer id="com.oculusdesktop">
+    <name>Oculus Desktop Project</name>
   </developer>
-  <project_group>elementary</project_group>
-  <update_contact>contact_at_elementary.io</update_contact>
+  <project_group>Oculus Desktop</project_group>
 
   <releases>
     <release version="8.0.2" date="2026-12-07" urgency="medium">
@@ -77,8 +67,8 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/mail/pull/1032">Persist filter toggles across app restarts</issue>
-        <issue url="https://github.com/elementary/mail/pull/1072">Rename folder does not work</issue>
+        <issue>Persist filter toggles across app restarts</issue>
+        <issue>Rename folder does not work</issue>
       </issues>
     </release>
 
@@ -100,11 +90,11 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/mail/issues/636">Email aliases</issue>
-        <issue url="https://github.com/elementary/mail/issues/743">Autocomplete recipients using known addresses</issue>
-        <issue url="https://github.com/elementary/mail/issues/950">Many mails flash to white after opening</issue>
-        <issue url="https://github.com/elementary/mail/issues/952">Make delete/backspace key work with focus on email</issue>
-        <issue url="https://github.com/elementary/mail/issues/957">Can't download attachment from email</issue>
+        <issue>Email aliases</issue>
+        <issue>Autocomplete recipients using known addresses</issue>
+        <issue>Many mails flash to white after opening</issue>
+        <issue>Make delete/backspace key work with focus on email</issue>
+        <issue>Can't download attachment from email</issue>
       </issues>
     </release>
 
@@ -125,19 +115,19 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/mail/issues/551">Support for Multi-touch track pad gestures</issue>
-        <issue url="https://github.com/elementary/mail/issues/567">Cannot undo Archive</issue>
-        <issue url="https://github.com/elementary/mail/issues/616">Email account signature</issue>
-        <issue url="https://github.com/elementary/mail/issues/657">Move mails to trash folder instead of setting delete flag</issue>
-        <issue url="https://github.com/elementary/mail/issues/729">Include Attachments when Forwarding an E-Mail</issue>
-        <issue url="https://github.com/elementary/mail/issues/774">Missing icons</issue>
-        <issue url="https://github.com/elementary/mail/issues/800">Missing move ability</issue>
-        <issue url="https://github.com/elementary/mail/issues/822">Mail reading view displays nested scroll views</issue>
-        <issue url="https://github.com/elementary/mail/issues/880">Use the background portal</issue>
-        <issue url="https://github.com/elementary/mail/issues/896">Performance issues when trashing lots of conversations</issue>
-        <issue url="https://github.com/elementary/mail/issues/903">Show special folders at the top level of the account sidebar tree</issue>
-        <issue url="https://github.com/elementary/mail/issues/904">Search move menu</issue>
-        <issue url="https://github.com/elementary/mail/issues/913">Send button off window if quoted message text is long</issue>
+        <issue>Support for Multi-touch track pad gestures</issue>
+        <issue>Cannot undo Archive</issue>
+        <issue>Email account signature</issue>
+        <issue>Move mails to trash folder instead of setting delete flag</issue>
+        <issue>Include Attachments when Forwarding an E-Mail</issue>
+        <issue>Missing icons</issue>
+        <issue>Missing move ability</issue>
+        <issue>Mail reading view displays nested scroll views</issue>
+        <issue>Use the background portal</issue>
+        <issue>Performance issues when trashing lots of conversations</issue>
+        <issue>Show special folders at the top level of the account sidebar tree</issue>
+        <issue>Search move menu</issue>
+        <issue>Send button off window if quoted message text is long</issue>
       </issues>
     </release>
 
@@ -156,9 +146,9 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/mail/issues/804">Suspends after click an item in the MessageListBox</issue>
-        <issue url="https://github.com/elementary/mail/issues/819">"Connect an account" interstitial briefly displayed on app launch</issue>
-        <issue url="https://github.com/elementary/mail/issues/347">Ctrl-K should create hyperlink, instead creates strikethrough</issue>
+        <issue>Suspends after click an item in the MessageListBox</issue>
+        <issue>"Connect an account" interstitial briefly displayed on app launch</issue>
+        <issue>Ctrl-K should create hyperlink, instead creates strikethrough</issue>
       </issues>
     </release>
 
@@ -170,8 +160,8 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/mail/issues/810">Insert link doesn't allow "%" character</issue>
-        <issue url="https://github.com/elementary/mail/issues/814">The app crashes if you try to mark an email as read</issue>
+        <issue>Insert link doesn't allow "%" character</issue>
+        <issue>The app crashes if you try to mark an email as read</issue>
       </issues>
     </release>
 

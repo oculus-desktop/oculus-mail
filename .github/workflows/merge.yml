@@ -32,7 +32,7 @@ jobs:
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6.8
         with:
           bundle: mail.flatpak
-          manifest-path: io.elementary.mail.json
+          manifest-path: com.oculusdesktop.mail.json
           repository-name: appcenter
           repository-url: https://flatpak.elementary.io/repo.flatpakrepo
           cache-key: "flatpak-builder-${{ github.sha }}"
