@@ -373,7 +373,6 @@ public class Mail.Composer : Gtk.ApplicationWindow {
         titlebar = headerbar;
         child = main_box;
         to_val.grab_focus ();
-        present ();
 
         close_request.connect (() => {
             save_draft.begin ((obj, res) => {

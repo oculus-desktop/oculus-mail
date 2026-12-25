@@ -207,7 +207,6 @@ public class Mail.SignatureDialog : Gtk.ApplicationWindow {
             visible = false
         };
         child = overlay;
-        present ();
 
         load_signatures.begin ();
 
