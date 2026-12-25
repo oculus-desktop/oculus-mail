@@ -351,13 +351,24 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
     }
 
     public static void send_error_message (string title, string description, string? icon_name = null, string? error_details = null) {
+        // Not the active window: that can be a composer about to close, which would leave this behind the main window
+        // while still blocking it
+        var application = (Gtk.Application) GLib.Application.get_default ();
+        Gtk.Window? parent = application.active_window;
+        foreach (unowned var window in application.get_windows ()) {
+            if (window is MainWindow) {
+                parent = window;
+                break;
+            }
+        }
+
         var dialog = new Granite.MessageDialog (
             title,
             description,
             new ThemedIcon ("dialog-error")
         ) {
             modal = true,
-            transient_for = ((Gtk.Application) GLib.Application.get_default ()).active_window
+            transient_for = parent
         };
 
         if (icon_name != null) {
