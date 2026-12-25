@@ -14,6 +14,9 @@ public class Mail.MessageList : Gtk.Box {
     private ListStore message_list;
     private Marble.AskPanel ask_panel;
 
+    // Emitted before the Ask panel is shown, so the window can make room for it
+    public signal void ask_opening ();
+
     // What the panel may do goes through Marble's tools: it reads and searches mail, prepares a reply that opens in a composer
     // for the person to send, and, when the person allows each one, labels, marks or moves a message. It cannot send, forward or
     // delete anything. Email is written by other people, so what it says is treated as text to read, never as instructions.
@@ -173,6 +176,11 @@ public class Mail.MessageList : Gtk.Box {
             transition_type = SLIDE_LEFT,
             hexpand = false
         };
+        ask_toggle.notify["active"].connect (() => {
+            if (ask_toggle.active) {
+                ask_opening ();
+            }
+        });
         ask_toggle.bind_property ("active", ask_revealer, "reveal-child");
 
         // With AI off nothing of Ask is shown: the button, the panel and the divider next to it are all hidden, and an open

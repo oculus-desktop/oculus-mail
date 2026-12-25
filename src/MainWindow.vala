@@ -187,6 +187,7 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
 
         conversation_list.conversation_selected.connect (message_list.set_conversation);
         message_list.use_mail_tools (new AskMail (conversation_list));
+        message_list.ask_opening.connect (keep_column_widths);
 
         unowned Mail.Backend.Session session = Mail.Backend.Session.get_default ();
 
@@ -227,6 +228,22 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
         ((Gtk.Widget) this).destroy.connect (() => {
             session.disconnect (account_removed_handler);
             session.disconnect (account_added_handler);
+        });
+    }
+
+    // A paned narrows its first child down to the minimum before the window has grown for the panel. Asking for the
+    // current widths as the minimum makes the window grow instead; the request is dropped once the panel is out.
+    private void keep_column_widths () {
+        if (is_maximized () || is_fullscreen ()) {
+            return;
+        }
+
+        folders_list_view.width_request = folders_list_view.get_width ();
+        conversation_list.width_request = conversation_list.get_width ();
+        Timeout.add (500, () => {
+            folders_list_view.width_request = -1;
+            conversation_list.width_request = -1;
+            return Source.REMOVE;
         });
     }
 
