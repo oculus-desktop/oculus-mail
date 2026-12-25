@@ -19,6 +19,21 @@
  */
 
 public class Mail.Utils {
+    // The window has a header bar per pane, so each shows only its own side of the person's window controls
+    // (System Settings → Displays → Appearance), and follows it when it changes
+    public static void follow_window_controls (Gtk.HeaderBar header_bar, Gtk.PackType side) {
+        Gtk.Settings.get_default ().bind_property (
+            "gtk-decoration-layout", header_bar, "decoration-layout", BindingFlags.SYNC_CREATE,
+            (binding, from_value, ref to_value) => {
+                var parts = ((string?) from_value ?? "").split (":", 2);
+                var left = parts.length > 0 ? parts[0] : "";
+                var right = parts.length > 1 ? parts[1] : "";
+                to_value.set_string (side == Gtk.PackType.START ? left + ":" : ":" + right);
+                return true;
+            }
+        );
+    }
+
     // The readable text of a message body, for the model: tags removed, line breaks kept, entities decoded.
     public static string html_to_text (string html, int max_chars = 8000) {
         try {

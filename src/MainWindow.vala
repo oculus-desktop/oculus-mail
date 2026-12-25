@@ -337,9 +337,11 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
     private void on_fullscreen () {
         if (fullscreened) {
             message_list.headerbar.show_title_buttons = true;
+            folders_list_view.header_bar.show_title_buttons = true;
             unfullscreen ();
         } else {
             message_list.headerbar.show_title_buttons = false;
+            folders_list_view.header_bar.show_title_buttons = false;
             fullscreen ();
         }
     }

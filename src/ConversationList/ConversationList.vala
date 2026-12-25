@@ -47,6 +47,7 @@ public class Mail.ConversationList : Gtk.Box {
     private GLib.Cancellable needs_reply_cancellable = new GLib.Cancellable ();
 
     construct {
+        width_request = 204; // the narrowest the GTK 3 search bar let this pane get
         orientation = VERTICAL;
         add_css_class (Granite.STYLE_CLASS_VIEW);
 
@@ -99,8 +100,7 @@ public class Mail.ConversationList : Gtk.Box {
         filter_menu_popover_box.append (hide_unstarred_switch);
 
         var filter_popover = new Gtk.Popover () {
-            child = filter_menu_popover_box,
-            has_arrow = false
+            child = filter_menu_popover_box
         };
 
         filter_button = new Gtk.MenuButton () {

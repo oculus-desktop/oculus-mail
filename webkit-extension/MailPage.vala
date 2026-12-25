@@ -112,10 +112,8 @@ public class Mail.Page : Object {
                 return true;
             case "get-page-height":
                 JSC.Value val = js_context.evaluate ("""
-                Math.max(
-                    document.body.scrollHeight, document.body.offsetHeight,
-                    document.documentElement.clientHeight, document.documentElement.scrollHeight, document.documentElement.offsetHeight
-                );
+                // The content's own height: what the view reports would keep a height once set too tall
+                Math.max(document.body.offsetHeight, document.documentElement.offsetHeight);
                 """, -1);
                 message.send_reply (new WebKit.UserMessage ("get-page-height", new Variant.int32 (val.to_int32 ())));
                 return true;

@@ -39,9 +39,9 @@ public class Mail.FolderList : Gtk.Box {
         );
 
         header_bar = new Gtk.HeaderBar () {
-            title_widget = new Gtk.Label (""),
-            decoration_layout = "close:"
+            title_widget = new Gtk.Label ("")
         };
+        Utils.follow_window_controls (header_bar, Gtk.PackType.START);
         header_bar.pack_end (compose_button);
         header_bar.add_css_class (Granite.STYLE_CLASS_FLAT);
 

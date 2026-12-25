@@ -93,9 +93,9 @@ public class Mail.MessageList : Gtk.Box {
 
         // MainWindow hides the window's own title bar, so this one draws the end side's controls
         headerbar = new Gtk.HeaderBar () {
-            decoration_layout = ":maximize",
             title_widget = new Gtk.Label ("")
         };
+        Utils.follow_window_controls (headerbar, Gtk.PackType.END);
         headerbar.add_css_class (Granite.STYLE_CLASS_FLAT);
 
         // A menu button's popover is its child, so only the button inside it gets large icons

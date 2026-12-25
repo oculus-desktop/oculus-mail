@@ -117,6 +117,21 @@ public class Mail.WebView : WebKit.WebView {
         }
     }
 
+    private int allocated_width = 0;
+
+    // The page is laid out again at a new width, and so has a new height
+    public override void size_allocate (int width, int height, int baseline) {
+        base.size_allocate (width, height, baseline);
+
+        if (width != allocated_width) {
+            allocated_width = width;
+            Idle.add (() => {
+                update_height ();
+                return Source.REMOVE;
+            });
+        }
+    }
+
     private void update_height () {
         if (!bind_height_to_page_height) {
             return;

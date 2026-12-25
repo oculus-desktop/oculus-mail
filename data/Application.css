@@ -117,3 +117,53 @@ entry button:disabled label {
 .unread-message {
     font-weight: bolder;
 }
+
+/* The bars under the folder and conversation panes: one line above, as tall as their buttons */
+actionbar > revealer > box {
+    box-shadow: none;
+    border: none;
+    background: none;
+    padding: 0;
+}
+
+/* Folder rows: unread counts no taller than the row, and the account's arrow only under the pointer */
+/* Rows as tight as they were in GTK 3 */
+.source-list {
+    padding: 0;
+}
+
+.source-list > row {
+    margin: 0;
+    border-radius: 0;
+    min-height: 27px;
+    padding: 0 4px;
+}
+
+.source-list .badge {
+    padding: 0 6px;
+    margin: 0;
+    min-height: 0;
+    font-weight: normal;
+    line-height: 1.1;
+}
+
+headerbar entry.search,
+headerbar .search entry,
+headerbar searchentry {
+    min-height: 0;
+    padding-top: 3px;
+    padding-bottom: 3px;
+}
+
+headerbar entry.search > image:first-child {
+    margin-right: -3px;
+}
+
+/* The space the expander takes before a folder's icon */
+.source-list > row > box > image:nth-child(2) {
+    margin-right: -5px;
+}
+
+.source-list row:not(:hover) > box > image:last-child {
+    opacity: 0;
+}

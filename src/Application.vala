@@ -98,6 +98,12 @@ public class Mail.Application : Gtk.Application {
 
         Granite.init ();
 
+        // With no font DPI, as on a bare compositor, WebKit zooms every web view after the first by the screen's
+        // physical DPI, which can leave messages blank
+        if (Gtk.Settings.get_default ().gtk_xft_dpi <= 0) {
+            Gtk.Settings.get_default ().gtk_xft_dpi = 96 * 1024;
+        }
+
         gtk_settings = Gtk.Settings.get_default ();
         gtk_settings.gtk_icon_theme_name = "elementary";
 
