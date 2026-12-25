@@ -9,6 +9,7 @@ vala_files = files(
     'SearchQuery.vala',
     'SettingsMigration.vala',
     'InboxMonitor.vala',
+    'ReplyHeaders.vala',
     'Utils.vala',
     'WebView.vala',
     'WelcomeView.vala',

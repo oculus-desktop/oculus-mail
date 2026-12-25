@@ -119,3 +119,10 @@ test('conversation-list-store',
         dependencies: [glib_dep, gobject_dep, dependency('gio-2.0')]
     )
 )
+
+test('reply-headers',
+    executable('reply-headers-test',
+        files('tests/ReplyHeadersTest.vala', 'src/ReplyHeaders.vala'),
+        dependencies: [glib_dep, gobject_dep]
+    )
+)

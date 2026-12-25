@@ -22,6 +22,13 @@ public class Mail.Composer : Gtk.ApplicationWindow {
     public string? mailto_query { get; construct; }
 
     private bool discard_draft = false;
+    // What a reply answers, for the headers that keep it in its thread
+    private string? in_reply_to = null;
+    private string? references = null;
+    // Recipients and subject as the composer opened, and whether attachments were added or removed since: with the
+    // body, what makes a draft worth saving
+    private string opened_fields = "";
+    private bool attachments_edited = false;
     private Camel.MessageInfo? ancestor_message_info = null;
     private ListStore attachment_list;
 
@@ -90,6 +97,11 @@ public class Mail.Composer : Gtk.ApplicationWindow {
     public Composer.with_quote (Composer.Type type, Camel.MessageInfo info, Camel.MimeMessage message, string? content) {
         Object (has_recipients: true);
         quote_content (type, info, message, content);
+        opened_fields = current_fields ();
+    }
+
+    private string current_fields () {
+        return string.joinv ("\n", { to_val.text, cc_val.text, bcc_val.text, subject_val.text });
     }
 
     construct {
@@ -469,6 +481,8 @@ public class Mail.Composer : Gtk.ApplicationWindow {
                 }
             }
         }
+
+        opened_fields = current_fields ();
     }
 
     private void on_bcc_changed () {
@@ -493,6 +507,7 @@ public class Mail.Composer : Gtk.ApplicationWindow {
     }
 
     private void remove_attachment (Attachment attachment) {
+        attachments_edited = true;
         uint position;
         if (attachment_list.find (attachment, out position)) {
             attachment_list.remove (position);
@@ -503,6 +518,7 @@ public class Mail.Composer : Gtk.ApplicationWindow {
         for (uint i = 0; i < attachment_list.get_n_items (); i++) {
             var attachment = (Attachment) attachment_list.get_item (i);
             if (attachment.uri == uri) {
+                attachments_edited = true;
                 attachment_list.remove (i);
                 return;
             }
@@ -537,6 +553,7 @@ public class Mail.Composer : Gtk.ApplicationWindow {
         try {
             var file = yield filechooser.open (this, null);
             add_attachment (new Attachment (file, Attachment.DISPOSITION_ATTACHMENT));
+            attachments_edited = true;
         } catch (Error e) {
             // The person closed the dialog
             debug (e.message);
@@ -577,6 +594,7 @@ public class Mail.Composer : Gtk.ApplicationWindow {
 
             var attachment = new Attachment (file, Attachment.DISPOSITION_INLINE);
             add_attachment (attachment);
+            attachments_edited = true;
 
             web_view.add_internal_resource (attachment.uri, inpustream);
             web_view.execute_editor_command ("insertImage", attachment.uri);
@@ -703,6 +721,16 @@ public class Mail.Composer : Gtk.ApplicationWindow {
             }
         }
 
+        if (type == Type.DRAFT) {
+            in_reply_to = message.get_header ("In-Reply-To");
+            references = message.get_header ("References");
+        } else if (type == Type.REPLY || type == Type.REPLY_ALL) {
+            in_reply_to = ReplyHeaders.bracketed (message.get_message_id ());
+            references = ReplyHeaders.references (
+                message.get_header ("References"), message.get_header ("In-Reply-To"), message.get_message_id ()
+            );
+        }
+
         if (content_to_quote != null) {
             if (type == Type.DRAFT) {
                 ancestor_message_info = info;
@@ -768,9 +796,13 @@ public class Mail.Composer : Gtk.ApplicationWindow {
                         }
                     }
 
-                    string when = new DateTime.from_unix_utc (info.date_received).format (date_format);
                     string who = Utils.escape_html_tags (message.get_from ().format ());
-                    message_content += _("On %1$s, %2$s wrote:").printf (when, who);
+                    var when = quoted_date (info, date_format);
+                    if (when != null) {
+                        message_content += _("On %1$s, %2$s wrote:").printf (when, who);
+                    } else {
+                        message_content += _("%s wrote:").printf (who);
+                    }
                     message_content += "<br/>";
                     message_content += "<blockquote type=\"cite\">%s</blockquote>".printf (content_to_quote);
                 } else if (type == Type.FORWARD) {
@@ -778,7 +810,10 @@ public class Mail.Composer : Gtk.ApplicationWindow {
                     message_content += "<br/><br/>";
                     message_content += _("From: %s<br/>").printf (Utils.escape_html_tags (message.get_from ().format ()));
                     message_content += _("Subject: %s<br/>").printf (Utils.escape_html_tags (info.subject));
-                    message_content += _("Date: %s<br/>").printf (new DateTime.from_unix_utc (info.date_received).format (date_format));
+                    var when = quoted_date (info, date_format);
+                    if (when != null) {
+                        message_content += _("Date: %s<br/>").printf (when);
+                    }
                     message_content += _("To: %s<br/>").printf (Utils.escape_html_tags (info.to));
                     if (info.cc != null && info.cc != "") {
                         message_content += _("Cc: %s<br/>").printf (Utils.escape_html_tags (info.cc));
@@ -795,6 +830,13 @@ public class Mail.Composer : Gtk.ApplicationWindow {
                 web_view.set_content_of_element ("#elementary-message-quote", message_content);
             }
         }
+    }
+
+    // When the message was sent, in this computer's time, as other mail apps quote it. When it was received if it
+    // says nothing about that, and null if neither is known.
+    private static string? quoted_date (Camel.MessageInfo info, string format) {
+        var stamp = info.date_sent != 0 ? info.date_sent : info.date_received;
+        return stamp > 0 ? new DateTime.from_unix_local (stamp).format (format) : null;
     }
 
     private async void get_attachments (Camel.DataWrapper message_content) {
@@ -996,6 +1038,14 @@ public class Mail.Composer : Gtk.ApplicationWindow {
         message.set_subject (subject_val.text);
         message.set_date (Camel.MESSAGE_DATE_CURRENT, 0);
         message.content = body;
+
+        if (in_reply_to != null) {
+            message.set_header ("In-Reply-To", in_reply_to);
+        }
+
+        if (references != null) {
+            message.set_header ("References", references);
+        }
 
         return message;
     }
@@ -1299,7 +1349,8 @@ public class Mail.Composer : Gtk.ApplicationWindow {
     }
 
     public async bool save_draft () {
-        if (discard_draft || !web_view.body_html_changed) {
+        var edited = web_view.body_html_changed || attachments_edited || current_fields () != opened_fields;
+        if (discard_draft || !edited) {
             return false;
         }
 

@@ -42,6 +42,12 @@ public class Mail.ConversationList : Gtk.Box {
     private Granite.SwitchModelButton hide_unstarred_switch;
     private Gtk.MenuButton filter_button;
     private Gtk.Stack refresh_stack;
+    // Shown over the list while it has nothing in it, to say whether messages are still coming
+    private Gtk.Box placeholder;
+    private Gtk.Spinner placeholder_spinner;
+    private Gtk.Label placeholder_label;
+    private uint loading = 0;
+    private uint refreshing = 0;
 
     private uint mark_read_timeout_id = 0;
     private GLib.Cancellable needs_reply_cancellable = new GLib.Cancellable ();
@@ -133,6 +139,33 @@ public class Mail.ConversationList : Gtk.Box {
             child = list_view
         };
 
+        placeholder_spinner = new Gtk.Spinner () {
+            halign = Gtk.Align.CENTER
+        };
+
+        placeholder_label = new Gtk.Label ("") {
+            justify = Gtk.Justification.CENTER,
+            wrap = true
+        };
+        placeholder_label.add_css_class (Granite.CssClass.DIM);
+
+        placeholder = new Gtk.Box (VERTICAL, 6) {
+            halign = Gtk.Align.CENTER,
+            valign = Gtk.Align.CENTER,
+            margin_start = 12,
+            margin_end = 12,
+            can_target = false,
+            visible = false
+        };
+        placeholder.append (placeholder_spinner);
+        placeholder.append (placeholder_label);
+
+        var list_overlay = new Gtk.Overlay () {
+            child = scrolled_window
+        };
+        list_overlay.add_overlay (placeholder);
+        list_store.items_changed.connect (update_placeholder);
+
         var refresh_button = new Gtk.Button.from_icon_name ("view-refresh-symbolic") {
             action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_REFRESH
         };
@@ -171,7 +204,7 @@ public class Mail.ConversationList : Gtk.Box {
         conversation_action_bar.add_css_class (Granite.STYLE_CLASS_FLAT);
 
         append (search_header);
-        append (scrolled_window);
+        append (list_overlay);
         append (conversation_action_bar);
 
         search_entry.search_changed.connect (() => load_folder.begin (folder_info_per_account));
@@ -707,6 +740,36 @@ public class Mail.ConversationList : Gtk.Box {
         }
     }
 
+    private void update_placeholder () {
+        var empty = list_store.get_n_items () == 0 && folder_info_per_account != null && folder_info_per_account.size > 0;
+        placeholder.visible = empty;
+        placeholder_spinner.spinning = empty && loading > 0;
+        placeholder_spinner.visible = loading > 0;
+
+        if (loading > 0) {
+            placeholder_label.label = _("Loading messages…");
+        } else if (search_entry.text.strip () != "" || hide_read_switch.active || hide_unstarred_switch.active) {
+            placeholder_label.label = _("No Results");
+        } else {
+            placeholder_label.label = _("No Messages");
+        }
+    }
+
+    // A folder shows what is on this computer at once, and then asks the server: one that was never fetched would
+    // otherwise stay empty until the person pressed Refresh
+    public async void open_folder (Gee.Map<Backend.Account, Camel.FolderInfo?> folder_info_per_account) {
+        loading++;
+        yield load_folder (folder_info_per_account);
+
+        // Another folder, or a search, may have been opened while this one loaded
+        if (this.folder_info_per_account == folder_info_per_account) {
+            yield refresh_folder (cancellable);
+        }
+
+        loading--;
+        update_placeholder ();
+    }
+
     public async void load_folder (Gee.Map<Backend.Account, Camel.FolderInfo?> folder_info_per_account) requires (folder_info_per_account != null) {
         lock (this.folder_info_per_account) {
             this.folder_info_per_account = folder_info_per_account;
@@ -790,15 +853,25 @@ public class Mail.ConversationList : Gtk.Box {
         }
 
         update_list ();
+        update_placeholder ();
     }
 
     public async void refresh_folder (GLib.Cancellable? cancellable = null) {
         refresh_stack.set_visible_child_name ("spinner");
+        refreshing++;
+
+        Camel.Folder[] opened = {};
         lock (folders) {
             foreach (var folder in folders.values) {
-                try {
-                    yield folder.refresh_info (GLib.Priority.DEFAULT, cancellable);
-                } catch (Error e) {
+                opened += folder;
+            }
+        }
+
+        foreach (var folder in opened) {
+            try {
+                yield folder.refresh_info (GLib.Priority.DEFAULT, cancellable);
+            } catch (Error e) {
+                if (!(e is GLib.IOError.CANCELLED)) {
                     warning ("Error fetching messages for '%s' from '%s': %s",
                     folder.display_name,
                     folder.parent_store.display_name,
@@ -806,7 +879,10 @@ public class Mail.ConversationList : Gtk.Box {
                 }
             }
         }
-        refresh_stack.set_visible_child_name ("button");
+
+        if (--refreshing == 0) {
+            refresh_stack.set_visible_child_name ("button");
+        }
     }
 
     private void folder_changed (Camel.FolderChangeInfo change_info, string service_uid, GLib.Cancellable cancellable) {
