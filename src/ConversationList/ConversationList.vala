@@ -359,7 +359,7 @@ public class Mail.ConversationList : Gtk.Box {
         };
 
         var button = new Gtk.MenuButton () {
-            icon_name = "dialog-question-symbolic",
+            icon_name = "ai-ask-symbolic",
             popover = popover,
             tooltip_text = _("Search in your own words"),
             valign = Gtk.Align.CENTER

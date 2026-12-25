@@ -152,7 +152,7 @@ public class Mail.MessageList : Gtk.Box {
         };
 
         var ask_toggle = new Gtk.ToggleButton () {
-            icon_name = "dialog-question-symbolic",
+            icon_name = "ai-ask",
             tooltip_text = _("Ask about this conversation with a model that runs on this computer")
         };
         ask_toggle.add_css_class (Granite.STYLE_CLASS_LARGE_ICONS);
