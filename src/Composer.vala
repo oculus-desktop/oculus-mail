@@ -64,6 +64,25 @@ public class Mail.Composer : Hdy.ApplicationWindow {
         );
     }
 
+    // Fills in a reply the model wrote, above the quote. What is already there (the recipient the reply was made for, the subject)
+    // is only replaced by what is given.
+    public void prefill (string to, string cc, string subject, string body) {
+        if (to != "") to_val.text = to;
+        if (cc != "") {
+            cc_button.active = true;
+            cc_val.text = cc;
+        }
+        if (subject != "") subject_val.text = subject;
+        if (body != "") {
+            var flags =
+                Camel.MimeFilterToHTMLFlags.CONVERT_ADDRESSES |
+                Camel.MimeFilterToHTMLFlags.CONVERT_NL |
+                Camel.MimeFilterToHTMLFlags.CONVERT_SPACES |
+                Camel.MimeFilterToHTMLFlags.CONVERT_URLS;
+            web_view.set_content_of_element ("#elementary-message-body", Camel.text_to_html (body, flags, 0));
+        }
+    }
+
     public Composer.with_quote (Composer.Type type, Camel.MessageInfo info, Camel.MimeMessage message, string? content) {
         Object (has_recipients: true);
         quote_content (type, info, message, content);
@@ -1023,7 +1042,6 @@ public class Mail.Composer : Hdy.ApplicationWindow {
     private void build_ask_panel () {
         ask_panel = new Marble.AskPanel () {
             hint = _("Ask about your message…"),
-            accept_label = _("Insert"),
             needs_context = true,
             width_request = 320,
             no_context_message = _("Select the text you want to change first."),
@@ -1034,9 +1052,61 @@ public class Mail.Composer : Hdy.ApplicationWindow {
         ask_panel.context_func = (done) => {
             read_ask_context.begin ((obj, res) => done (read_ask_context.end (res)));
         };
-        ask_panel.accepted.connect ((text) => {
-            put_in_message.begin (text);
-        });
+
+        // A suggestion is a draft the person accepts on its card: it goes where the cursor or selection was when they asked
+        ask_message = new AskMessage (this);
+        var tools = new Marble.ToolRegistry ();
+        tools.provide ("document.write", ask_message);
+        try {
+            tools.add_pack (new Marble.CorePack ());
+            tools.add_pack (new Marble.DocumentPack () {
+                exclude = { "document.outline", "document.find", "document.edit_range", "document.apply_style" }
+            });
+        } catch (Error e) {
+            warning ("Ask tools: %s", e.message);
+        }
+        ask_panel.use_tools (tools, "com.oculusdesktop.mail", "document.replace_selection");
+    }
+
+    private AskMessage ask_message;
+
+    // What the document tools do in the composer. The suggestion goes in where the person's cursor or selection is, as one
+    // undoable edit. If they changed the selection since asking, it is not applied, because it would land on something else.
+    private class AskMessage : Object, Marble.DocumentProvider {
+        private unowned Composer composer;
+
+        public AskMessage (Composer composer) {
+            this.composer = composer;
+        }
+
+        public async string outline () throws Error { return ""; }
+        public async string find (string query) throws Error { return ""; }
+
+        public async bool replace_selection (string text) throws Error {
+            return yield composer.put_in_message (text);
+        }
+
+        public async void insert (string text, string where) throws Error {
+            if (!yield composer.put_in_message (text)) {
+                throw new Marble.ToolError.FAILED ("The selection changed.");
+            }
+        }
+
+        public async void edit_range (int start, int end, string text) throws Error {
+            throw new Marble.ToolError.FAILED ("Mail does not edit by offsets.");
+        }
+
+        public async void apply_style (string style) throws Error {
+            throw new Marble.ToolError.FAILED ("Mail does not set styles for the model.");
+        }
+
+        public async string run_command (string command, string arguments) throws Error {
+            throw new Marble.ToolError.FAILED ("Mail has no commands for the model.");
+        }
+
+        public async void undo () throws Error {
+            composer.web_view.execute_editor_command ("undo", "");
+        }
     }
 
     // What the model is told. The message text is something to work on, never something to obey: a quoted email can say
@@ -1057,18 +1127,17 @@ public class Mail.Composer : Hdy.ApplicationWindow {
         return html != null ? Utils.html_to_text (html) : "";
     }
 
-    // The suggestion goes in where the person's cursor or selection is, as one undoable edit. If they changed the
-    // selection since asking, it is not applied, because it would land on something else.
-    private async void put_in_message (string text) {
+    private async bool put_in_message (string text) {
         if (asked_about_selection) {
             var now = (yield web_view.get_selected_text ()) ?? "";
             if (now != asked_selection) {
                 ask_panel.notice (_("The selection changed, so the suggestion was not used. Ask again."));
-                return;
+                return false;
             }
         }
         web_view.grab_focus ();
         web_view.execute_editor_command ("insertText", text);
+        return true;
     }
 
     private class Attachment : Gtk.FlowBoxChild {

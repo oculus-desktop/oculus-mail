@@ -14,6 +14,7 @@ glib_dep = dependency('glib-2.0')
 gobject_dep = dependency('gobject-2.0')
 granite_dep = dependency('granite', version: '>= 6.0.0')
 gee_dep = dependency('gee-0.8')
+json_dep = dependency('json-glib-1.0')
 handy_dep = dependency('libhandy-1', version: '>=1.1.90')
 camel_dep = dependency('camel-1.2', version: '>= 3.58', required: false)
 if camel_dep.found()
@@ -39,6 +40,7 @@ dependencies = [
     gobject_dep,
     granite_dep,
     gee_dep,
+    json_dep,
     handy_dep,
     camel_dep,
     libedataserver_dep,

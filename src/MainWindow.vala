@@ -179,6 +179,7 @@ public class Mail.MainWindow : Hdy.ApplicationWindow {
         folders_list_view.folder_selected.connect (conversation_list.load_folder);
 
         conversation_list.conversation_selected.connect (message_list.set_conversation);
+        message_list.use_mail_tools (new AskMail (conversation_list));
 
         unowned Mail.Backend.Session session = Mail.Backend.Session.get_default ();
 

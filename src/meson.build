@@ -1,5 +1,6 @@
 vala_files = files(
     'Application.vala',
+    'AskMail.vala',
     'Composer.vala',
     'EditorToolbar.vala',
     'MainWindow.vala',

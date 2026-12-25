@@ -320,6 +320,64 @@ public class Mail.ConversationList : Gtk.Box {
         return button;
     }
 
+    // The folders that are open, by account, as they are now
+    public Gee.HashMap<string, Camel.Folder> open_folders () {
+        var copy = new Gee.HashMap<string, Camel.Folder> ();
+        lock (folders) {
+            copy.set_all (folders);
+        }
+        return copy;
+    }
+
+    // The uids of the conversation a message belongs to, oldest first, or none when it is not in one that is loaded.
+    public GenericArray<string> thread_uids (string service_uid, string uid) {
+        var found = new GenericArray<string> ();
+        if (!threads.has_key (service_uid)) {
+            return found;
+        }
+
+#if HAS_CAMEL_3_58
+        unowned Camel.FolderThreadNode? root = threads[service_uid].get_tree ();
+#else
+        unowned Camel.FolderThreadNode? root = threads[service_uid].tree;
+#endif /* HAS_CAMEL_3_58 */
+        while (root != null) {
+            var uids = new GenericArray<string> ();
+            collect_uids (root, uids);
+            bool has = false;
+            for (int i = 0; i < uids.length; i++) {
+                has = has || uids[i] == uid;
+            }
+            if (has) {
+                return uids;
+            }
+#if HAS_CAMEL_3_58
+            root = root.get_next ();
+#else
+            root = root.next;
+#endif /* HAS_CAMEL_3_58 */
+        }
+        return found;
+    }
+
+    private static void collect_uids (Camel.FolderThreadNode node, GenericArray<string> into) {
+#if HAS_CAMEL_3_58
+        unowned Camel.MessageInfo? own = (Camel.MessageInfo?) node.get_item ();
+#else
+        unowned Camel.MessageInfo? own = node.message;
+#endif /* HAS_CAMEL_3_58 */
+        if (own != null) {
+            into.add (own.uid);
+        }
+#if HAS_CAMEL_3_58
+        for (unowned Camel.FolderThreadNode? child = node.get_child (); child != null; child = child.get_next ()) {
+#else
+        for (unowned Camel.FolderThreadNode? child = node.child; child != null; child = child.next) {
+#endif /* HAS_CAMEL_3_58 */
+            collect_uids (child, into);
+        }
+    }
+
     // The newest message of a conversation, the one a reply would answer. The node's own siblings are other conversations and
     // are not looked at: only the node and its replies are.
     private static unowned Camel.MessageInfo? get_latest_message (Camel.FolderThreadNode? node) {
