@@ -111,6 +111,7 @@ public class Mail.ConversationList : Gtk.Box {
             custom_title = search_entry
         };
         search_header.pack_end (filter_button);
+        search_header.pack_end (build_plain_words_search ());
         search_header.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
 
         var scrolled_window = new Gtk.ScrolledWindow (null, null) {
@@ -200,6 +201,120 @@ public class Mail.ConversationList : Gtk.Box {
 
         hide_read_switch.toggled.connect (() => load_folder.begin (folder_info_per_account));
         hide_unstarred_switch.toggled.connect (() => load_folder.begin (folder_info_per_account));
+    }
+
+    // A button next to the filter that takes a question in plain words and puts the search it turns into in the search entry,
+    // where it can be read and changed before (and after) it is used. Nothing of it is shown while AI is off.
+    private Gtk.Widget build_plain_words_search () {
+        var models = new Marble.ModelsClient ();
+        var question_entry = new Gtk.Entry () {
+            placeholder_text = _("For example, the invoice from last spring"),
+            width_request = 300
+        };
+        var note = new Gtk.Label (_("Describe the message in your own words. A model that runs on this computer turns it into a search, which is then shown in the search box.")) {
+            max_width_chars = 40,
+            wrap = true,
+            xalign = 0
+        };
+        note.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+        var status = new Gtk.Label ("") {
+            max_width_chars = 40,
+            use_markup = false,
+            wrap = true,
+            xalign = 0,
+            no_show_all = true
+        };
+        var spinner = new Gtk.Spinner () {
+            no_show_all = true
+        };
+
+        var box = new Gtk.Box (VERTICAL, 6) {
+            margin = 12
+        };
+        box.add (note);
+        box.add (question_entry);
+        box.add (spinner);
+        box.add (status);
+        box.show_all ();
+
+        var popover = new Gtk.Popover (null) {
+            child = box
+        };
+
+        var button = new Gtk.MenuButton () {
+            image = new Gtk.Image.from_icon_name ("dialog-question-symbolic", Gtk.IconSize.SMALL_TOOLBAR),
+            popover = popover,
+            tooltip_text = _("Search in your own words"),
+            valign = Gtk.Align.CENTER
+        };
+
+        Cancellable? asking = null;
+        question_entry.activate.connect (() => {
+            var question = question_entry.text.strip ();
+            if (question == "") {
+                return;
+            }
+
+            if (asking != null) {
+                asking.cancel ();
+            }
+            var cancel = new Cancellable ();
+            asking = cancel;
+            status.hide ();
+            spinner.show ();
+            spinner.start ();
+            question_entry.sensitive = false;
+
+            SearchAssistant.translate.begin (models, question, cancel, (obj, res) => {
+                spinner.stop ();
+                spinner.hide ();
+                question_entry.sensitive = true;
+                if (cancel.is_cancelled ()) {
+                    return;
+                }
+
+                string? search = null;
+                string problem = _("That could not be turned into a search. Try other words.");
+                try {
+                    search = SearchAssistant.translate.end (res);
+                } catch (Marble.ModelsError e) {
+                    if (e is Marble.ModelsError.NO_MODEL) {
+                        problem = _("No chat model is installed. Add one in Settings, AI.");
+                    } else {
+                        problem = _("The model could not be reached.");
+                    }
+                } catch (Error e) {
+                    warning ("Plain words search failed: %s", e.message);
+                }
+
+                if (search == null) {
+                    status.label = problem;
+                    status.show ();
+                    return;
+                }
+
+                // The search box takes it from here, and searches as it does for anything typed there
+                search_entry.text = search;
+                search_entry.grab_focus_without_selecting ();
+                search_entry.set_position (-1);
+                question_entry.text = "";
+                popover.popdown ();
+            });
+        });
+
+        var gate = Marble.AiGate.get_default ();
+        button.no_show_all = true;
+        gate.bind_property ("available", button, "visible", BindingFlags.SYNC_CREATE);
+        gate.notify["available"].connect (() => {
+            if (!gate.available) {
+                if (asking != null) {
+                    asking.cancel ();
+                }
+                popover.popdown ();
+            }
+        });
+
+        return button;
     }
 
     private static void set_thread_flag (Camel.FolderThreadNode? node, Camel.MessageFlags flag) {
@@ -437,12 +552,9 @@ public class Mail.ConversationList : Gtk.Box {
             }
 
             if (has_current_search_query) {
-                var sb = new StringBuilder ();
-                Camel.SExp.encode_string (sb, search_entry.text);
-                var encoded_query = sb.str;
-
-                current_search_expressions += """(or (header-contains "From" %s)(header-contains "Subject" %s)(body-contains %s))"""
-                .printf (encoded_query, encoded_query, encoded_query);
+                foreach (var expression in SearchQuery.parse (search_entry.text).to_expressions ()) {
+                    current_search_expressions += expression;
+                }
             }
 
             string search_query = "(match-all (and " + string.joinv ("", current_search_expressions) + "))";
