@@ -68,6 +68,11 @@ affordance.trash {
     color: mix(@theme_fg_color, @error_color, 0.6);
 }
 
+/* Its headers hold only window buttons and a label, and would be shorter than the other windows' */
+.signature-header {
+    min-height: 30px;
+}
+
 /* The signature dialog's sidebar. Granite draws no selection for a plain list */
 .signature-list > row {
     margin: 0;

@@ -41,6 +41,7 @@ public class Mail.SignatureDialog : Gtk.ApplicationWindow {
         start_header.pack_start (new Gtk.WindowControls (START));
         start_header.add_css_class (Granite.STYLE_CLASS_FLAT);
         start_header.add_css_class (Granite.STYLE_CLASS_DEFAULT_DECORATION);
+        start_header.add_css_class ("signature-header");
 
         var placeholder_title = new Gtk.Label (_("No Signatures")) {
             xalign = 0
@@ -93,7 +94,8 @@ public class Mail.SignatureDialog : Gtk.ApplicationWindow {
         start_box.append (start_actionbar);
 
         var title = new Granite.HeaderLabel (_("Title")) {
-            margin_start = 9
+            margin_start = 9,
+            valign = CENTER
         };
 
         var end_header = new Gtk.HeaderBar () {
@@ -103,6 +105,7 @@ public class Mail.SignatureDialog : Gtk.ApplicationWindow {
         end_header.pack_end (new Gtk.WindowControls (END));
         end_header.add_css_class (Granite.STYLE_CLASS_FLAT);
         end_header.add_css_class (Granite.STYLE_CLASS_DEFAULT_DECORATION);
+        end_header.add_css_class ("signature-header");
         end_header.pack_start (title);
 
         title_entry = new Gtk.Entry () {
