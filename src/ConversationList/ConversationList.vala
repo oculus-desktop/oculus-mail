@@ -24,6 +24,7 @@ public class Mail.ConversationList : Gtk.Box {
     public signal void conversation_selected (Camel.FolderThreadNode? node);
 
     private const int MARK_READ_TIMEOUT_SECONDS = 5;
+    private const int NEEDS_REPLY_LIMIT = 12;
 
     public Gee.Map<Backend.Account, Camel.FolderInfo?> folder_info_per_account { get; private set; }
     public Gee.HashMap<string, Camel.Folder> folders { get; private set; }
@@ -42,6 +43,7 @@ public class Mail.ConversationList : Gtk.Box {
     private Gtk.Stack refresh_stack;
 
     private uint mark_read_timeout_id = 0;
+    private GLib.Cancellable needs_reply_cancellable = new GLib.Cancellable ();
 
     construct {
         orientation = VERTICAL;
@@ -155,6 +157,7 @@ public class Mail.ConversationList : Gtk.Box {
         var conversation_action_bar = new Gtk.ActionBar ();
         conversation_action_bar.pack_start (refresh_stack);
         conversation_action_bar.pack_end (move_spinner);
+        conversation_action_bar.pack_end (build_needs_reply_hints ());
         conversation_action_bar.get_style_context ().add_class (Gtk.STYLE_CLASS_FLAT);
 
         add (search_header);
@@ -317,6 +320,233 @@ public class Mail.ConversationList : Gtk.Box {
         return button;
     }
 
+    // The newest message of a conversation, the one a reply would answer. The node's own siblings are other conversations and
+    // are not looked at: only the node and its replies are.
+    private static unowned Camel.MessageInfo? get_latest_message (Camel.FolderThreadNode? node) {
+        if (node == null) {
+            return null;
+        }
+
+#if HAS_CAMEL_3_58
+        unowned Camel.MessageInfo? latest = (Camel.MessageInfo?) node.get_item ();
+        for (unowned Camel.FolderThreadNode? child = node.get_child (); child != null; child = child.get_next ()) {
+#else
+        unowned Camel.MessageInfo? latest = node.message;
+        for (unowned Camel.FolderThreadNode? child = node.child; child != null; child = child.next) {
+#endif /* HAS_CAMEL_3_58 */
+            unowned Camel.MessageInfo? other = get_latest_message (child);
+            if (other != null && (latest == null || other.date_sent > latest.date_sent)) {
+                latest = other;
+            }
+        }
+        return latest;
+    }
+
+    // "Needs a reply" hints. The button opens a list that is filled when the person asks for it, from the newest conversations
+    // in the list. Each hint is a line of text that opens its conversation when it is clicked, as the conversation would be
+    // opened from the list. Nothing is sent, moved, deleted or marked. Nothing of it is shown while AI is off.
+    private Gtk.Widget build_needs_reply_hints () {
+        var models = new Marble.ModelsClient ();
+
+        var note = new Gtk.Label (_("A model that runs on this computer reads the newest conversations and points out the ones that may be waiting for your answer. It only suggests: it never sends, moves or deletes anything, and it can be wrong.")) {
+            max_width_chars = 44,
+            wrap = true,
+            xalign = 0
+        };
+        note.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+
+        var check_button = new Gtk.Button.with_label (_("Look for conversations that need a reply"));
+        var spinner = new Gtk.Spinner () {
+            no_show_all = true
+        };
+        var status = new Gtk.Label ("") {
+            max_width_chars = 44,
+            use_markup = false,
+            wrap = true,
+            xalign = 0,
+            no_show_all = true
+        };
+        var hints = new Gtk.ListBox () {
+            selection_mode = Gtk.SelectionMode.NONE,
+            no_show_all = true
+        };
+
+        var box = new Gtk.Box (VERTICAL, 6) {
+            margin = 12,
+            width_request = 340
+        };
+        box.add (note);
+        box.add (check_button);
+        box.add (spinner);
+        box.add (status);
+        box.add (hints);
+        box.show_all ();
+
+        var popover = new Gtk.Popover (null) {
+            child = box
+        };
+
+        var button = new Gtk.MenuButton () {
+            image = new Gtk.Image.from_icon_name ("mail-reply-sender-symbolic", Gtk.IconSize.SMALL_TOOLBAR),
+            popover = popover,
+            direction = Gtk.ArrowType.UP,
+            tooltip_text = _("Conversations that may need a reply"),
+            valign = Gtk.Align.CENTER
+        };
+
+        hints.row_activated.connect ((row) => {
+            var item = row.get_data<ConversationItemModel> ("conversation");
+            for (uint i = 0; i < list_store.get_n_items (); i++) {
+                if (list_store.get_item (i) == item) {
+                    list_box.select_row_at_index ((int) i);
+                    popover.popdown ();
+                    break;
+                }
+            }
+        });
+
+        needs_reply_cancellable.cancelled.connect (() => {
+            hints.foreach ((row) => row.destroy ());
+            hints.hide ();
+            status.hide ();
+        });
+
+        check_button.clicked.connect (() => {
+            needs_reply_cancellable.cancel ();
+            var cancel = new GLib.Cancellable ();
+            needs_reply_cancellable = cancel;
+            find_needs_reply.begin (models, cancel, hints, status, spinner, check_button);
+        });
+
+        var gate = Marble.AiGate.get_default ();
+        button.no_show_all = true;
+        gate.bind_property ("available", button, "visible", BindingFlags.SYNC_CREATE);
+        gate.notify["available"].connect (() => {
+            if (!gate.available) {
+                needs_reply_cancellable.cancel ();
+                popover.popdown ();
+            }
+        });
+
+        return button;
+    }
+
+    private async void find_needs_reply (Marble.ModelsClient models, GLib.Cancellable cancel, Gtk.ListBox hints, Gtk.Label status,
+                                         Gtk.Spinner spinner, Gtk.Button check_button) {
+        check_button.sensitive = false;
+        spinner.show ();
+        spinner.start ();
+        status.hide ();
+
+        // Which conversations are looked at: the newest ones that have not been answered, and not those that were written by
+        // the person themself (sent, drafts, outbox)
+        var wanted = new Gee.ArrayList<ConversationItemModel> ();
+        var skip = Camel.FolderInfoFlags.TYPE_SENT | Camel.FolderInfoFlags.TYPE_DRAFTS | Camel.FolderInfoFlags.TYPE_OUTBOX;
+        for (uint i = 0; i < list_store.get_n_items () && wanted.size < NEEDS_REPLY_LIMIT; i++) {
+            var item = (ConversationItemModel) list_store.get_item (i);
+            if (item.replied || item.replied_all || item.deleted || (item.folder_info_flags & skip) != 0) {
+                continue;
+            }
+            wanted.add (item);
+        }
+
+        string? problem = null;
+        int found = 0;
+        try {
+            var model = yield models.find_chat_model (cancel);
+            int done = 0;
+            var batch_items = new Gee.ArrayList<ConversationItemModel> ();
+            var batch_texts = new string[0];
+            for (int n = 0; n < wanted.size; n++) {
+                var item = wanted[n];
+                status.label = _("Reading %d of %d…").printf (++done, wanted.size);
+                status.show ();
+
+                var info = get_latest_message (item.node);
+                Camel.MimeMessage? mime = null;
+                if (info != null) {
+                    try {
+                        mime = yield info.summary.folder.get_message (info.uid, GLib.Priority.DEFAULT, cancel);
+                    } catch (Error e) {
+                        if (e is IOError.CANCELLED) {
+                            throw e;
+                        }
+                    }
+                }
+
+                if (mime != null) {
+                    var body = yield NeedsReply.read_text (mime, cancel);
+                    var date = new DateTime.from_unix_local (info.date_sent != 0 ? info.date_sent : info.date_received);
+                    batch_items.add (item);
+                    batch_texts += NeedsReply.build_message (batch_texts.length + 1, info.from ?? "", info.subject ?? "",
+                                                             date.format ("%x %R"), body);
+                }
+
+                // A few conversations go to the model in one request. What it answers is read for each one by itself.
+                if (batch_items.size > 0 && (batch_items.size == NeedsReply.BATCH_SIZE || n == wanted.size - 1)) {
+                    var verdicts = yield NeedsReply.check (models, model, batch_texts, cancel);
+                    if (cancel.is_cancelled ()) {
+                        return;
+                    }
+                    for (int k = 0; k < batch_items.size; k++) {
+                        if (verdicts[k] != null) {
+                            found++;
+                            hints.add (build_hint_row (batch_items[k], verdicts[k]));
+                        }
+                    }
+                    hints.show_all ();
+                    batch_items.clear ();
+                    batch_texts = new string[0];
+                }
+            }
+        } catch (Marble.ModelsError.NO_MODEL e) {
+            problem = _("No chat model is installed. Add one in Settings, AI.");
+        } catch (IOError.CANCELLED e) {
+            return;
+        } catch (Error e) {
+            warning ("Looking for conversations that need a reply failed: %s", e.message);
+            problem = _("The model could not be reached.");
+        }
+
+        if (cancel.is_cancelled ()) {
+            return;
+        }
+
+        spinner.stop ();
+        spinner.hide ();
+        check_button.sensitive = true;
+        status.label = problem ?? (found == 0 ? _("None of the newest conversations look like they need a reply.") : _("Click one to open it."));
+        status.show ();
+    }
+
+    // Text only: the sender and subject are as the sender wrote them and are never read as markup
+    private Gtk.Widget build_hint_row (ConversationItemModel item, string reason) {
+        var title = new Gtk.Label (NeedsReply.one_line (item.subject, 80)) {
+            ellipsize = Pango.EllipsizeMode.END,
+            use_markup = false,
+            xalign = 0
+        };
+        title.get_style_context ().add_class (Granite.STYLE_CLASS_H4_LABEL);
+        var detail = new Gtk.Label (NeedsReply.one_line (reason != "" ? "%s: %s".printf (item.from, reason) : item.from, 120)) {
+            ellipsize = Pango.EllipsizeMode.END,
+            use_markup = false,
+            xalign = 0
+        };
+        detail.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+
+        var row_box = new Gtk.Box (VERTICAL, 2) {
+            margin = 6
+        };
+        row_box.add (title);
+        row_box.add (detail);
+
+        var row = new Gtk.ListBoxRow () {
+            child = row_box
+        };
+        row.set_data<ConversationItemModel> ("conversation", item);
+        return row;
+    }
+
     private static void set_thread_flag (Camel.FolderThreadNode? node, Camel.MessageFlags flag) {
         if (node == null) {
             return;
@@ -350,6 +580,7 @@ public class Mail.ConversationList : Gtk.Box {
         }
 
         conversation_selected (null);
+        needs_reply_cancellable.cancel ();
 
         uint previous_items = list_store.get_n_items ();
         lock (conversations) {

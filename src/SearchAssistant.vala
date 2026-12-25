@@ -55,7 +55,7 @@ Example: today is 2026-12-23, the question is "the invoice from Anna last spring
 
         // control characters have no place in a search
         for (int i = 0; i < search.length; i++) {
-            if (search[i] < 0x20 || search[i] == 0x7f) {
+            if ((uint8) search[i] < 0x20 || (uint8) search[i] == 0x7f) {
                 return null;
             }
         }

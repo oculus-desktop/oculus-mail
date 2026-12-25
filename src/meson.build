@@ -3,6 +3,7 @@ vala_files = files(
     'Composer.vala',
     'EditorToolbar.vala',
     'MainWindow.vala',
+    'NeedsReply.vala',
     'SearchAssistant.vala',
     'SearchQuery.vala',
     'InboxMonitor.vala',
