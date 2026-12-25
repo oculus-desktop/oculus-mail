@@ -29,7 +29,9 @@ public class Mail.AccountSavedState : GLib.Object {
     }
 
     construct {
-        settings = new GLib.Settings.with_path ("io.elementary.mail.accounts", "/io/elementary/mail/accounts/%s/".printf (account.service.uid));
+        var uid = account.service.uid;
+        settings = new GLib.Settings.with_path ("com.oculusdesktop.mail.accounts", "/com/oculusdesktop/mail/accounts/%s/".printf (uid));
+        SettingsMigration.copy (new GLib.Settings.with_path ("io.elementary.mail.accounts", "/io/elementary/mail/accounts/%s/".printf (uid)), settings);
         items = new Gee.HashMap<string, FolderItemModel> ();
     }
 

@@ -1,0 +1,41 @@
+app-id: com.oculusdesktop.mail
+runtime: com.oculusdesktop.Platform
+runtime-version: '27.0'
+sdk: com.oculusdesktop.Sdk
+command: com.oculusdesktop.mail
+
+finish-args:
+  - --filesystem=/tmp/com.oculusdesktop.mail:create
+  - --env=TMPDIR=/tmp/com.oculusdesktop.mail
+  - --share=ipc
+  - --share=network
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --talk-name=org.gnome.evolution.dataserver.AddressBook10
+  - --talk-name=org.gnome.evolution.dataserver.Sources5
+  # Settings from before the Flatpak kept its own, under the name they had then
+  - --metadata=X-DConf=migrate-path=/io/elementary/mail/
+  # Ask, plain-words search and reply hints use the model service that runs on this computer
+  - --filesystem=xdg-run/oculus-models
+  # Lets the AI gate start the model service when the setting is on
+  - --talk-name=com.oculusdesktop.Models1
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib64/pkgconfig
+  - /share/vala
+  - '*.a'
+  - '*.la'
+
+modules:
+  # Evolution Data Server, folks, Granite, libhandy and Marble come from the Oculus Platform and SDK
+  - name: mail
+    buildsystem: meson
+    sources:
+      - type: dir
+        path: .
+        skip:
+          - .flatpak-builder
+          - build
+          - build-flatpak

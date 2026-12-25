@@ -7,6 +7,7 @@ vala_files = files(
     'NeedsReply.vala',
     'SearchAssistant.vala',
     'SearchQuery.vala',
+    'SettingsMigration.vala',
     'InboxMonitor.vala',
     'Utils.vala',
     'WebView.vala',

@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
-  <schema path="/io/elementary/mail/"
-  id="io.elementary.mail">
+  <schema path="/com/oculusdesktop/mail/"
+  id="com.oculusdesktop.mail">
+    <key name="settings-migrated" type="b">
+      <default>false</default>
+      <summary>Whether settings from elementary Mail's schema have been copied</summary>
+      <description>Whether settings from elementary Mail's schema have been copied</description>
+    </key>
     <key name="window-maximized" type="b">
       <default>false</default>
       <summary>Whether the window was maximized on last run</summary>
@@ -48,7 +53,7 @@
       <description>A list of sender addresses for which remote images will be automatically loaded</description>
     </key>
   </schema>
-  <schema id="io.elementary.mail.accounts">
+  <schema id="com.oculusdesktop.mail.accounts">
     <key name="expanded-folders" type="as">
       <default>[]</default>
       <summary>The list of all the expanded folders</summary>

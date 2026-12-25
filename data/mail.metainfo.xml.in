@@ -37,8 +37,13 @@
   </content_rating>
 
   <provides>
-      <binary>com.oculusdesktop.mail</binary>
+    <binary>com.oculusdesktop.mail</binary>
+    <id>io.elementary.mail</id>
   </provides>
+
+  <replaces>
+    <id>io.elementary.mail</id>
+  </replaces>
 
   <recommends>
     <display_length compare="ge">800</display_length>
@@ -59,155 +64,10 @@
   <project_group>Oculus Desktop</project_group>
 
   <releases>
-    <release version="8.0.2" date="2026-12-07" urgency="medium">
+    <release version="27.0" date="2026-12-25" urgency="medium">
       <description>
-        <p>Improvements:</p>
-        <ul>
-          <li>Updated translations</li>
-        </ul>
-      </description>
-      <issues>
-        <issue>Persist filter toggles across app restarts</issue>
-        <issue>Rename folder does not work</issue>
-      </issues>
-    </release>
-
-    <release version="8.0.1" date="2025-11-11" urgency="medium">
-      <description>
-        <p>Improvements:</p>
-        <ul>
-          <li>Updated translations</li>
-        </ul>
+        <p>Mail is now an Oculus Desktop app.</p>
       </description>
     </release>
-
-    <release version="8.0.0" date="2024-05-29" urgency="medium">
-      <description>
-        <p>Improvements:</p>
-        <ul>
-          <li>Use the actual recipients of a message as sender when replying or forwarding</li>
-          <li>Updated translations</li>
-        </ul>
-      </description>
-      <issues>
-        <issue>Email aliases</issue>
-        <issue>Autocomplete recipients using known addresses</issue>
-        <issue>Many mails flash to white after opening</issue>
-        <issue>Make delete/backspace key work with focus on email</issue>
-        <issue>Can't download attachment from email</issue>
-      </issues>
-    </release>
-
-    <release version="7.2.0" date="2023-08-01" urgency="medium">
-      <description>
-        <p>Improvements:</p>
-        <ul>
-          <li>Ability to create multiple signatures and set defaults per account</li>
-          <li>Add support for inline images in the composer</li>
-          <li>Add support for renaming folders</li>
-          <li>Move settings menu to the mailboxes pane</li>
-          <li>Use the FileChooser portal</li>
-          <li>Improve network availability handling</li>
-          <li>Fix issues with fetching e-mail when Mail is not autostarted</li>
-          <li>Notify the user when a calendar event is included in a message</li>
-          <li>Improve performance when switching between folders</li>
-          <li>Updated translations</li>
-        </ul>
-      </description>
-      <issues>
-        <issue>Support for Multi-touch track pad gestures</issue>
-        <issue>Cannot undo Archive</issue>
-        <issue>Email account signature</issue>
-        <issue>Move mails to trash folder instead of setting delete flag</issue>
-        <issue>Include Attachments when Forwarding an E-Mail</issue>
-        <issue>Missing icons</issue>
-        <issue>Missing move ability</issue>
-        <issue>Mail reading view displays nested scroll views</issue>
-        <issue>Use the background portal</issue>
-        <issue>Performance issues when trashing lots of conversations</issue>
-        <issue>Show special folders at the top level of the account sidebar tree</issue>
-        <issue>Search move menu</issue>
-        <issue>Send button off window if quoted message text is long</issue>
-      </issues>
-    </release>
-
-    <release version="7.1.0" date="2023-05-01" urgency="medium">
-      <description>
-        <p>Improvements:</p>
-        <ul>
-          <li>The welcome view is removed when an account is added in Online Accounts without having to restart Mail</li>
-          <li>The composer is always presented as a new window and includes more keyboard shortcuts</li>
-          <li>The search filter menu now appears next to the search bar</li>
-          <li>HeaderBars appear to float above content when scrolled</li>
-          <li>Fix a potential crash with empty messages</li>
-          <li>Stop resizing from cutting off the message list</li>
-          <li>Performance improvements</li>
-          <li>Updated translations</li>
-        </ul>
-      </description>
-      <issues>
-        <issue>Suspends after click an item in the MessageListBox</issue>
-        <issue>"Connect an account" interstitial briefly displayed on app launch</issue>
-        <issue>Ctrl-K should create hyperlink, instead creates strikethrough</issue>
-      </issues>
-    </release>
-
-    <release version="7.0.1" date="2023-03-14" urgency="medium">
-      <description>
-        <p>Improvements:</p>
-        <ul>
-          <li>Updated translations</li>
-        </ul>
-      </description>
-      <issues>
-        <issue>Insert link doesn't allow "%" character</issue>
-        <issue>The app crashes if you try to mark an email as read</issue>
-      </issues>
-    </release>
-
-    <release version="7.0.0" date="2022-05-23" urgency="medium">
-      <description>
-        <p>Fixes:</p>
-        <ul>
-          <li>Fixed an error which caused mail accounts to be loaded multiple times</li>
-          <li>Fixed a bug which caused Mail to crash occasionally</li>
-          <li>Display recipient in Sent folder instead of sender</li>
-        </ul>
-        <p>Improvements:</p>
-        <ul>
-          <li>Updated app icon</li>
-          <li>New design</li>
-          <li>Updated translations</li>
-        </ul>
-      </description>
-    </release>
-
-    <release version="6.4.0" date="2022-01-22" urgency="medium">
-      <description>
-        <p>New features:</p>
-        <ul>
-          <li>Use message subject for composer window title</li>
-          <li>Added support for Unified Inbox for Microsoft 365 accounts</li>
-        </ul>
-        <p>Fixes:</p>
-        <ul>
-          <li>Fixed an error which caused the inbox monitoring in the background to crash</li>
-          <li>Removed duplicate sender addresses when composing a message</li>
-          <li>Fix a freeze when archiving the last message in a folder</li>
-        </ul>
-        <p>Improvements:</p>
-        <ul>
-          <li>Renamed Office 365 to Microsoft 365 to follow suite on Microsoft's rebranding</li>
-          <li>Updated translations</li>
-        </ul>
-      </description>
-    </release>
-
-    <release version="6.3.1" date="2021-12-13" urgency="medium" />
-    <release version="6.3.0" date="2021-10-27" urgency="medium" />
-    <release version="6.2.0" date="2021-09-27" urgency="medium" />
-    <release version="6.1.1" date="2021-08-30" urgency="medium" />
-    <release version="6.1.0" date="2021-07-28" urgency="medium" />
-    <release version="6.0.0" date="2021-07-16" urgency="medium" />
   </releases>
 </component>

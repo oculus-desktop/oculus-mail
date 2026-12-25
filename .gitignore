@@ -1,3 +1,7 @@
 *~
 build/
 .flatpak-builder/
+.flatpak-builder/
+build/
+build-flatpak/
+repo/

@@ -9,6 +9,7 @@ Type=Application
 MimeType=x-scheme-handler/mailto;
 StartupNotify=true
 Categories=GNOME;GTK;Network;Email;
+X-Flatpak-RenamedFrom=io.elementary.mail.desktop;
 X-GNOME-UsesNotifications=true
 Actions=Compose;
 

@@ -29,7 +29,8 @@ public class Mail.Application : Gtk.Application {
     }
 
     static construct {
-        settings = new GLib.Settings ("io.elementary.mail");
+        settings = new GLib.Settings ("com.oculusdesktop.mail");
+        SettingsMigration.migrate_app (new GLib.Settings ("io.elementary.mail"), settings);
     }
 
     construct {

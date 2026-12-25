@@ -172,7 +172,7 @@ public class Mail.MainWindow : Hdy.ApplicationWindow {
         size_group.add_widget (conversation_list.search_header);
         size_group.add_widget (message_list.headerbar);
 
-        var settings = new GLib.Settings ("io.elementary.mail");
+        var settings = new GLib.Settings ("com.oculusdesktop.mail");
         settings.bind ("paned-start-position", paned_start, "position", SettingsBindFlags.DEFAULT);
         settings.bind ("paned-end-position", paned_end, "position", SettingsBindFlags.DEFAULT);
 
