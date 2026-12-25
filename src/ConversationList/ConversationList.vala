@@ -305,7 +305,13 @@ public class Mail.ConversationList : Gtk.Box {
 
     // Lists what is there now and lets the rows show what changed
     private void update_list () {
+        // The list view holds on to its first row, which would leave new mail just above the top of the list
+        var at_top = list_view.vadjustment.value <= 0;
         list_store.update ();
+        if (at_top && list_store.get_n_items () > 0) {
+            list_view.scroll_to (0, Gtk.ListScrollFlags.NONE, null);
+        }
+
         for (uint i = 0; i < list_store.get_n_items (); i++) {
             ((ConversationItemModel) list_store.get_item (i)).changed ();
         }
