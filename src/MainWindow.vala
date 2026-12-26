@@ -19,6 +19,8 @@
  */
 
 public class Mail.MainWindow : Gtk.ApplicationWindow {
+    private Gtk.Paned ai_paned;
+    private AiInbox.View ai_view;
     private Gtk.Paned paned_end;
     private Gtk.Paned paned_start;
 
@@ -163,9 +165,21 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
 
         var welcome_view = new Mail.WelcomeView ();
 
+        // The AI Inbox takes the place of the list and the message. The sidebar moves between the two pages.
+        unowned var ai_service = AiInbox.Service.get_default ();
+        ai_view = new AiInbox.View (ai_service);
+        ai_paned = new Gtk.Paned (Gtk.Orientation.HORIZONTAL) {
+            resize_start_child = false,
+            shrink_start_child = false,
+            end_child = ai_view,
+            resize_end_child = true,
+            shrink_end_child = false
+        };
+
         var placeholder_stack = new Gtk.Stack ();
         placeholder_stack.add_named (paned_end, "mail");
         placeholder_stack.add_named (welcome_view, "welcome");
+        placeholder_stack.add_named (ai_paned, "ai");
 
         child = placeholder_stack;
 
@@ -181,12 +195,25 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
         size_group.add_widget (folders_list_view.header_bar);
         size_group.add_widget (conversation_list.search_header);
         size_group.add_widget (message_list.headerbar);
+        size_group.add_widget (ai_view.header_bar);
 
         var settings = new GLib.Settings ("com.oculusdesktop.mail");
         settings.bind ("paned-start-position", paned_start, "position", SettingsBindFlags.DEFAULT);
         settings.bind ("paned-end-position", paned_end, "position", SettingsBindFlags.DEFAULT);
 
-        folders_list_view.folder_selected.connect (conversation_list.open_folder);
+        folders_list_view.folder_selected.connect ((folders) => {
+            // Picking a folder gives up on a message still being found
+            opening++;
+            ai_view.opening = false;
+            show_mail ();
+            conversation_list.open_folder.begin (folders);
+        });
+        folders_list_view.ai_inbox_selected.connect (show_ai_inbox);
+        ai_view.open_message.connect ((message) => open_from_ai_inbox.begin (message));
+        settings.bind ("paned-start-position", ai_paned, "position", SettingsBindFlags.DEFAULT);
+        // Seen on screen is what lets it update on battery: the window being minimized or behind a tab does not count
+        notify["suspended"].connect (update_ai_visible);
+        placeholder_stack.notify["visible-child"].connect (update_ai_visible);
 
         conversation_list.conversation_selected.connect (message_list.set_conversation);
         message_list.use_mail_tools (new AskMail (conversation_list));
@@ -202,7 +229,10 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
         });
 
         var account_added_handler = session.account_added.connect (() => {
-            placeholder_stack.visible_child = paned_end;
+            // The AI Inbox holds the sidebar while it is open, so it is not switched away from
+            if (placeholder_stack.visible_child != ai_paned) {
+                placeholder_stack.visible_child = paned_end;
+            }
             get_action (ACTION_COMPOSE_MESSAGE).set_enabled (true);
         });
 
@@ -210,9 +240,12 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
             session.start.end (res);
 
             if (session.get_accounts ().size > 0) {
-                placeholder_stack.visible_child = paned_end;
+                if (placeholder_stack.visible_child != ai_paned) {
+                    placeholder_stack.visible_child = paned_end;
+                }
                 get_action (ACTION_COMPOSE_MESSAGE).set_enabled (true);
             } else {
+                show_mail ();
                 placeholder_stack.visible_child = welcome_view;
                 placeholder_stack.transition_type = Gtk.StackTransitionType.OVER_DOWN_UP;
             }
@@ -233,9 +266,68 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
         });
 
         ((Gtk.Widget) this).destroy.connect (() => {
+            AiInbox.Service.get_default ().visible = false;
             session.disconnect (account_removed_handler);
             session.disconnect (account_added_handler);
         });
+    }
+
+    private void update_ai_visible () {
+        var stack = (Gtk.Stack) child;
+        AiInbox.Service.get_default ().visible = !suspended && stack.visible_child == ai_paned;
+    }
+
+    private void show_ai_inbox () {
+        var stack = (Gtk.Stack) child;
+        if (stack.visible_child != ai_paned) {
+            paned_start.start_child = null;
+            ai_paned.start_child = folders_list_view;
+            stack.visible_child = ai_paned;
+        }
+        ai_view.update ();
+    }
+
+    private void show_mail () {
+        var stack = (Gtk.Stack) child;
+        if (stack.visible_child == ai_paned) {
+            ai_paned.start_child = null;
+            paned_start.start_child = folders_list_view;
+            stack.visible_child = paned_end;
+        }
+    }
+
+    // Counts the messages asked for, so that only the last one is acted on
+    private uint opening = 0;
+
+    // The AI Inbox stays on screen while the folder is listed, so that no empty list is shown meanwhile
+    private async void open_from_ai_inbox (AiInbox.MessageRef message) {
+        var asked = ++opening;
+        ai_view.opening = true;
+        var found = yield AiInbox.Collector.locate (message);
+        Mail.Backend.Account? account = null;
+        foreach (var other in Mail.Backend.Session.get_default ().get_accounts ()) {
+            if (other.service.uid == message.account_uid) {
+                account = other;
+            }
+        }
+
+        var shown = false;
+        if (found != null && account != null && asked == opening) {
+            shown = yield conversation_list.show_message (account, found.folder, found.uid);
+        }
+        if (asked != opening) {
+            return;
+        }
+        ai_view.opening = false;
+
+        show_mail ();
+        if (shown) {
+            folders_list_view.highlight (found.account_uid, found.folder);
+            message_list.expand_message (found.uid);
+            return;
+        }
+        error_toast.title = _("That message has been moved or deleted");
+        error_toast.send_notification ();
     }
 
     // A paned narrows its first child down to the minimum before the window has grown for the panel. Asking for the

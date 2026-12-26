@@ -239,6 +239,8 @@ private bool prepare () {
         Environment.set_variable ("GIO_USE_VFS", "local", true);
         Environment.set_variable ("OCULUS_MODELS_SOCKET", Path.build_filename (root, "run", "models.sock"), true);
         Environment.set_variable ("OCULUS_AI_POLICY_DIR", Path.build_filename (root, "policy"), true);
+        // The AI Inbox behaves as on mains power, whatever runs the tests
+        Environment.set_variable ("OCULUS_MODELS_POWER", "ac", true);
 
         put_file (Path.build_filename (root, "sendmail"), "#!/bin/sh\necho \"$@\" >> '%s/sent.args'\ncat >> '%s/sent.mail'\n".printf (root, root));
         FileUtils.chmod (Path.build_filename (root, "sendmail"), 0700);
@@ -747,6 +749,201 @@ private void deliver (string subject, string sender) {
     } catch (Error e) {
         error (e.message);
     }
+}
+
+// A message that arrived today, so it is in the AI Inbox's week whenever the tests run
+private void deliver_today (string subject, string sender, string body) {
+    try {
+        var connection = new SocketClient ().connect_to_host ("127.0.0.1", (uint16) port_one);
+        var input = new DataInputStream (connection.input_stream);
+        input.read_line ();
+        var date = new DateTime.now_utc ().add_minutes (-5).format ("%d %b %Y %H:%M:%S +0000");
+        var message = "From: %s\r\nTo: me@example.com\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@test>\r\n\r\n%s\r\n".printf (
+            sender, subject, date, Checksum.compute_for_string (ChecksumType.MD5, subject), body);
+        connection.output_stream.write ("t1 APPEND INBOX {%d+}\r\n%s\r\nt2 LOGOUT\r\n".printf (message.length, message).data);
+        connection.output_stream.flush ();
+        input.read_line ();
+        connection.close ();
+    } catch (Error e) {
+        error (e.message);
+    }
+}
+
+private GenericArray<Gtk.Widget> buttons_saying (Gtk.Widget from, string tooltip) {
+    var found = new GenericArray<Gtk.Widget> ();
+    var buttons = all (from, typeof (Gtk.Button));
+    foreach (var widget in buttons.data) {
+        if (widget.tooltip_text == tooltip) {
+            found.add (widget);
+        }
+    }
+    return found;
+}
+
+private Mail.AiInbox.View ai_view () {
+    return (Mail.AiInbox.View) first (main_window (), typeof (Mail.AiInbox.View));
+}
+
+private void show_ai_inbox () {
+    Marble.SourceList.Item? item = null;
+    foreach (var child in source_list ().root.children) {
+        if (child.name == "AI Inbox") {
+            item = child;
+        }
+    }
+    assert_nonnull (item);
+    wait_for ("the sidebar entry", () => item.visible);
+    source_list ().selected = null;
+    source_list ().selected = item;
+    wait_for ("the page", () => ai_view ().get_mapped ());
+}
+
+// Microsoft 365 calls it "Inbox", and it is found by its mark whatever it is called
+private void finds_the_inbox () {
+    var drafts = new Camel.FolderInfo ();
+    drafts.full_name = "Drafts";
+    drafts.next = new Camel.FolderInfo ();
+    drafts.next.full_name = "Inbox";
+    assert_cmpstr (Mail.AiInbox.Collector.inbox_in (drafts), CompareOperator.EQ, "Inbox");
+    drafts.next.full_name = "Posteingang";
+    drafts.next.flags = Camel.FolderInfoFlags.TYPE_INBOX;
+    assert_cmpstr (Mail.AiInbox.Collector.inbox_in (drafts), CompareOperator.EQ, "Posteingang");
+    drafts.next.flags = 0;
+    assert_null (Mail.AiInbox.Collector.inbox_in (drafts));
+}
+
+private void ai_inbox () {
+    var service = Mail.AiInbox.Service.get_default ();
+    deliver_today ("Water bill due", "City <city@example.org>", "Your water bill of $62 is due on Friday.");
+    deliver_today ("Budget", "Marco <marco@example.com>", "Please look at the budget draft this week.");
+    // Passed over by sender and subject, so never opened
+    deliver_today ("Weekly newsletter", "Shop <news@example.net>", "Everything is half price.");
+    deliver_today ("Lease", "Priya <priya@example.com>", "This one never downloads: the server keeps it.");
+    Mail.AiInbox.Downloader.patience = 3;
+
+    show_ai_inbox ();
+    assert_false (service.enabled);
+    wait_for ("the offer", () => button_labelled (ai_view (), "Turn On") != null);
+    // Nothing was read before it was turned on
+    assert_false ("take short notes" in slurp ("models.log"));
+    press (ai_view (), "Turn On");
+    wait_for ("the to-dos", () => "Pay the water bill|" in texts (ai_view ()) && "Review the budget draft|" in texts (ai_view ()), 40);
+    assert_true ("Topics to catch up on|" in texts (ai_view ()));
+    assert_true ("take short notes" in slurp ("models.log"));
+    assert_true ("sort a person's recent email" in slurp ("models.log"));
+    assert_false ("\\nSubject: Weekly newsletter" in slurp ("models.log"));
+    // What could not be saved is owned up to
+    assert_cmpuint (service.unreviewed, CompareOperator.GE, 1);
+    assert_true ("Not all messages were reviewed" in texts (ai_view ()));
+
+    // Helpful, and saved for later
+    var up = (Gtk.ToggleButton) buttons_saying (ai_view (), "Helpful")[0];
+    up.clicked ();
+    wait_for ("the rating", () => ((Gtk.ToggleButton) buttons_saying (ai_view (), "Helpful")[0]).active);
+    ((Gtk.Button) buttons_saying (ai_view (), "Remind me")[0]).clicked ();
+    wait_for ("the reminder", () => "Reminders|" in texts (ai_view ()));
+    assert_cmpuint (buttons_saying (ai_view (), "Remind me").length, CompareOperator.EQ, 1);
+
+    // Done: gone, and not suggested again by the next run
+    ((Gtk.Button) buttons_saying (ai_view (), "Mark as done")[1]).clicked ();
+    wait_for ("one to-do left", () => buttons_saying (ai_view (), "Mark as done").length == 1);
+    var before = service.generated;
+    settle (1100);
+    ((Gtk.Button) buttons_saying (ai_view (), "Update now")[0]).clicked ();
+    wait_for ("the next run", () => service.state == Mail.AiInbox.Service.State.IDLE && service.generated > before, 40);
+    assert_cmpuint (buttons_saying (ai_view (), "Mark as done").length, CompareOperator.EQ, 1);
+
+    // A server that does not answer in time does not hold up the run, and the page says which step it is on
+    var slow = Path.build_filename (root, "imap.log.slow");
+    try {
+        FileUtils.set_contents (slow, "3");
+    } catch (FileError e) {
+        error (e.message);
+    }
+    Mail.AiInbox.Collector.patience = 1;
+    var steps = new GenericSet<string> (str_hash, str_equal);
+    var watch = service.changed.connect_after (() => {
+        foreach (var line in texts (ai_view ()).split ("|")) {
+            if (line.has_prefix ("Step ")) {
+                steps.add (line.substring (0, 11));
+            }
+        }
+    });
+    ((Gtk.Button) buttons_saying (ai_view (), "Update now")[0]).clicked ();
+    wait_for ("the run", () => service.state == Mail.AiInbox.Service.State.IDLE, 60);
+    service.disconnect (watch);
+    FileUtils.remove (slow);
+    Mail.AiInbox.Collector.patience = 20;
+    assert_true (steps.contains ("Step 1 of 6") && steps.contains ("Step 6 of 6"));
+    // The reminder was not listed a second time, and the helpful one went into the prompt
+    assert_true ("were helpful to the person" in slurp ("models.log"));
+
+    // View opens the message in the mail view
+    press (ai_view (), "View");
+    wait_for ("the message", () => conversation_box ().selected_item != null);
+    var opened = ((Mail.ConversationItemModel) conversation_box ().selected_item).subject;
+    assert_true (opened == "Water bill due" || opened == "Budget");
+    assert_false (ai_view ().get_mapped ());
+
+    // A topic lists its messages, and each opens
+    show_ai_inbox ();
+    var lists = all (ai_view (), typeof (Gtk.MenuButton));
+    Gtk.MenuButton? topic = null;
+    foreach (var widget in lists.data) {
+        if (((Gtk.MenuButton) widget).label == "1 message") {
+            topic = (Gtk.MenuButton) widget;
+            break;
+        }
+    }
+    assert_nonnull (topic);
+    topic.popup ();
+    var list = (Gtk.ListBox) first (topic.popover, typeof (Gtk.ListBox));
+    // A change while the list is open leaves it, and its button, where they are
+    var listed = service.store.todos (true);
+    var todo = listed[0];
+    service.rate (todo.id, todo.rating == 1 ? -1 : 1);
+    settle (200);
+    assert_true (topic.popover.visible && topic.get_root () != null);
+    list.row_activated (list.get_row_at_index (0));
+    wait_for ("the message of the topic", () => conversation_box ().selected_item != null && !ai_view ().get_mapped ());
+
+    // A message that was archived is still found
+    open_folder ("me@example.com", "Inbox", "Water bill due;");
+    var reminder = service.store.todos (true)[0];
+    open_conversation (reminder.refs[0].subject);
+    act (Mail.MainWindow.ACTION_ARCHIVE);
+    wait_for ("it to leave", () => !(reminder.refs[0].subject + ";" in subjects ()));
+    settle (7000);
+    show_ai_inbox ();
+    press (ai_view (), "View");
+    wait_for ("it in the archive", () => conversation_box ().selected_item != null
+        && ((Mail.ConversationItemModel) conversation_box ().selected_item).subject == reminder.refs[0].subject, 40);
+
+    // With no model it says so
+    show_ai_inbox ();
+    put_file (Path.build_filename (root, "run", "models.sock.none"), "");
+    service.refresh ();
+    wait_for ("no model", () => "The AI Inbox needs a larger model than any installed.|" in texts (ai_view ()));
+    FileUtils.unlink (Path.build_filename (root, "run", "models.sock.none"));
+
+    Environment.set_variable ("OCULUS_MODELS_POWER", "battery", true);
+    ai_view ().update ();
+    wait_for ("the battery note", () => "On battery." in texts (ai_view ()));
+    Environment.set_variable ("OCULUS_MODELS_POWER", "ac", true);
+
+    service.disable ();
+    wait_for ("the offer again", () => button_labelled (ai_view (), "Turn On") != null);
+    assert_cmpuint (service.store.todos (true).length, CompareOperator.EQ, 0);
+    open_folder ("me@example.com", "Inbox", "Quarterly report;");
+
+    // Last, because it puts the account in the sidebar twice
+    show_ai_inbox ();
+    // An account that shows up while the page is open leaves it, and the sidebar, where they are
+    var session = Mail.Backend.Session.get_default ();
+    session.account_added (session.get_accounts ().to_array ()[0]);
+    settle ();
+    assert_true (ai_view ().get_mapped () && source_list ().get_mapped ());
+    open_folder ("me@example.com", "Inbox", "Quarterly report;");
 }
 
 private GenericArray<string> notifications;
@@ -1493,6 +1690,8 @@ private void add_scenarios () {
     Test.add_func ("/app/signatures", signatures);
     Test.add_func ("/app/insert-link", inserting_links);
     Test.add_func ("/app/session-errors", errors_from_the_session);
+    Test.add_func ("/app/ai-inbox/finds-the-inbox", finds_the_inbox);
+    Test.add_func ("/app/ai-inbox", ai_inbox);
     Test.add_func ("/app/restart-with-a-slow-server", restart_with_a_slow_server);
     Test.add_func ("/app/closing", closing_the_window);
 }

@@ -17,6 +17,8 @@ public class Mail.FolderList : Gtk.Box {
     public Gtk.HeaderBar header_bar { get; private set; }
 
     private Marble.SourceList source_list;
+    public signal void ai_inbox_selected ();
+    private bool highlighting = false;
     private Mail.SessionItemModel session_source_item;
     private Gee.HashMap<string, AccountItemModel> account_items = new Gee.HashMap<string, AccountItemModel> ();
     private static GLib.Settings settings;
@@ -53,7 +55,25 @@ public class Mail.FolderList : Gtk.Box {
         source_list = new Marble.SourceList () {
             select_on_secondary_click = false
         };
+        // First in the sidebar. Hidden while AI is off.
+        var ai_item = new Marble.SourceList.Item (_("AI Inbox")) {
+            icon = new ThemedIcon ("ai-ask-symbolic"),
+            flush = true
+        };
+        source_list.root.add (ai_item);
         source_list.root.add (session_source_item);
+
+        var gate = Marble.AiGate.get_default ();
+        gate.bind_property ("available", ai_item, "visible", BindingFlags.SYNC_CREATE);
+        ulong restore_handler = 0;
+        restore_handler = gate.notify["available"].connect (() => {
+            string uid, name;
+            settings.get ("selected-folder", "(ss)", out uid, out name);
+            if (gate.available && uid == "AI" && source_list.selected == null) {
+                source_list.selected = ai_item;
+            }
+        });
+        destroy.connect (() => gate.disconnect (restore_handler));
 
         source_list.vexpand = true;
 
@@ -91,11 +111,14 @@ public class Mail.FolderList : Gtk.Box {
         session.account_added.connect (add_account);
 
         source_list.item_selected.connect ((item) => {
-            if (item == null) {
+            if (item == null || highlighting) {
                 return;
             }
 
-            if (item is FolderItemModel) {
+            if (item == ai_item) {
+                ai_inbox_selected ();
+                settings.set ("selected-folder", "(ss)", "AI", "");
+            } else if (item is FolderItemModel) {
                 var folder_info_per_account = new Gee.HashMap<Mail.Backend.Account, Camel.FolderInfo?> ();
                 folder_info_per_account.set (item.account, item.folder_info);
                 folder_selected (folder_info_per_account.read_only_view);
@@ -142,6 +165,15 @@ public class Mail.FolderList : Gtk.Box {
         action_group.add_action (rename_folder_action);
 
         insert_action_group (ACTION_GROUP_PREFIX, action_group);
+    }
+
+    // Marks a folder as the one shown, without opening it: whoever asks loads what is in it
+    public void highlight (string account_uid, string full_name) {
+        var account_item = account_items[account_uid];
+        var item = account_item != null ? account_item.get_folder_item (full_name) : null;
+        highlighting = true;
+        source_list.selected = item;
+        highlighting = false;
     }
 
     private FolderItemModel? find_folder_item (Variant target) {

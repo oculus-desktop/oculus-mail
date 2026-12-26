@@ -313,6 +313,14 @@ public class Mail.MessageList : Gtk.Box {
         }
     }
 
+    // Opens one message of the conversation that is shown
+    public void expand_message (string uid) {
+        var item = messages[uid];
+        if (item != null) {
+            item.expanded = true;
+        }
+    }
+
     private void on_last_item_loaded (Object item, ParamSpec pspec) {
         can_reply (((MessageListItem) item).loaded);
     }

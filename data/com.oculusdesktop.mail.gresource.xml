@@ -6,6 +6,8 @@
     <file alias="blank-message-template.html" compressed="true">blank-message-template.html</file>
   </gresource>
   <gresource prefix="/com/oculusdesktop/mail/icons">
+    <file alias="scalable/actions/thumbs-up-symbolic.svg" compressed="true" preprocess="xml-stripblanks">icons/ai-inbox/thumbs-up-symbolic.svg</file>
+    <file alias="scalable/actions/thumbs-down-symbolic.svg" compressed="true" preprocess="xml-stripblanks">icons/ai-inbox/thumbs-down-symbolic.svg</file>
     <file alias="scalable/places/mail-archive-symbolic.svg" compressed="true" preprocess="xml-stripblanks">icons/mail-archive/symbolic.svg</file>
     <file alias="16x16/places/mail-archive.svg" compressed="true" preprocess="xml-stripblanks">icons/mail-archive/16.svg</file>
     <file alias="16x16@2/places/mail-archive.svg" compressed="true" preprocess="xml-stripblanks">icons/mail-archive/16.svg</file>

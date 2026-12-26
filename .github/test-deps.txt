@@ -15,6 +15,7 @@ pkgconfig(libportal)
 pkgconfig(libportal-gtk4)
 pkgconfig(marble-9)
 pkgconfig(marble-core-1)
+pkgconfig(sqlite3)
 pkgconfig(webkitgtk-6.0)
 pkgconfig(webkitgtk-web-process-extension-6.0)
 # The app test runs these, and skips without them

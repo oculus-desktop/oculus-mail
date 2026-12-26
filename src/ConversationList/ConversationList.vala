@@ -39,6 +39,9 @@ public class Mail.ConversationList : Gtk.Box {
     private Gtk.SingleSelection selection;
     private Gtk.ListView list_view;
     private Gtk.SearchEntry search_entry;
+    private bool emptying_search = false;
+    // Every conversation is listed, whatever the filters say, until the next folder is opened
+    private bool unfiltered = false;
     private Granite.SwitchModelButton hide_read_switch;
     private Granite.SwitchModelButton hide_unstarred_switch;
     private Gtk.MenuButton filter_button;
@@ -214,7 +217,12 @@ public class Mail.ConversationList : Gtk.Box {
         append (list_overlay);
         append (conversation_action_bar);
 
-        search_entry.search_changed.connect (() => load_folder.begin (folder_info_per_account));
+        search_entry.search_changed.connect (() => {
+            // Not when show_message () empties it: it loads the folder itself
+            if (!emptying_search) {
+                load_folder.begin (folder_info_per_account);
+            }
+        });
 
         selection.notify["selected-item"].connect (on_selection_changed);
 
@@ -791,7 +799,74 @@ public class Mail.ConversationList : Gtk.Box {
         update_placeholder ();
     }
 
-    public async void load_folder (Gee.Map<Backend.Account, Camel.FolderInfo?> folder_info_per_account) requires (folder_info_per_account != null) {
+    /**
+     * Opens a folder and selects the conversation a message is in, showing every conversation if the person's filters
+     * would leave it out. False when the folder or the message is not there.
+     */
+    public async bool show_message (Backend.Account account, string folder_full_name, string uid) {
+        var folder_info = account.find_folder (folder_full_name);
+        if (folder_info == null) {
+            return false;
+        }
+        var map = new Gee.HashMap<Backend.Account, Camel.FolderInfo?> ();
+        map[account] = folder_info;
+        var view = map.read_only_view;
+
+        // A folder that is already listed is not read again: a large one takes seconds
+        if (is_listed (account, folder_full_name) && select_message (account.service.uid, uid)) {
+            return true;
+        }
+
+        emptying_search = true;
+        search_entry.text = "";
+        emptying_search = false;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            loading++;
+            yield load_folder (view, attempt > 0);
+            loading--;
+            update_placeholder ();
+            // Something else was opened meanwhile
+            if (this.folder_info_per_account != view) {
+                return true;
+            }
+            if (select_message (account.service.uid, uid)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether this folder alone is what is listed, with no search over it
+    private bool is_listed (Backend.Account account, string folder_full_name) {
+        if (folder_info_per_account == null || folder_info_per_account.size != 1 || loading > 0 || search_entry.text.strip () != ""
+            || !folder_info_per_account.has_key (account)) {
+            return false;
+        }
+        var folder_info = folder_info_per_account[account];
+        return folder_info != null && folder_info.full_name == folder_full_name;
+    }
+
+    private bool select_message (string service_uid, string uid) {
+        var uids = thread_uids (service_uid, uid);
+        for (uint i = 0; i < list_store.get_n_items () && uids.length > 0; i++) {
+            var item = (ConversationItemModel) list_store.get_item (i);
+#if HAS_CAMEL_3_58
+            var own = ((Camel.MessageInfo?) item.node.get_item ()).uid;
+#else
+            var own = item.node.message.uid;
+#endif /* HAS_CAMEL_3_58 */
+            if (uids.find_with_equal_func (own, str_equal)) {
+                selection.selected = i;
+                select_row_at_index (i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public async void load_folder (Gee.Map<Backend.Account, Camel.FolderInfo?> folder_info_per_account,
+                                   bool unfiltered = false) requires (folder_info_per_account != null) {
+        this.unfiltered = unfiltered;
         lock (this.folder_info_per_account) {
             this.folder_info_per_account = folder_info_per_account;
         }
@@ -1014,7 +1089,7 @@ public class Mail.ConversationList : Gtk.Box {
             }
 
             var has_current_search_query = search_entry.text.strip () != "";
-            if (!has_current_search_query && !hide_read_switch.active && !hide_unstarred_switch.active) {
+            if (unfiltered || (!has_current_search_query && !hide_read_switch.active && !hide_unstarred_switch.active)) {
 #if HAS_CAMEL_3_58
                 return folders[service_uid].dup_uids ();
 #else

@@ -13,6 +13,17 @@ git merge upstream/master
 
 Changes are not sent to elementary.
 
+## AI Inbox
+
+An optional page, turned on from its own entry in the sidebar, that reads the last 7 days of every inbox with the best
+chat model installed and lists up to 20 suggested to-dos and 6 topics to catch up on. It updates about once an hour
+while Mail runs; on battery, only while the page is on screen. Junk, deleted and encrypted messages are left out. Conversations are sorted by
+sender and subject first, and only those that may need you are read in full. While it is on, Mail saves the week's mail
+on this computer in the background.
+Results, reminders, finished tasks and ratings are kept in `ai-inbox.db` in the app's data folder. Turning it off
+deletes the results and notes; the ratings stay. A model can be wrong, and the page only shows what it wrote: it
+follows no links and takes no action from a message.
+
 ## Building
 
 It builds against the Oculus Platform and SDK 27.0:

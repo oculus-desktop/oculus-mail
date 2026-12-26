@@ -1,5 +1,13 @@
 vala_files = files(
     'Application.vala',
+    'AiInbox/Collector.vala',
+    'AiInbox/Downloader.vala',
+    'AiInbox/Generator.vala',
+    'AiInbox/Models.vala',
+    'AiInbox/Pipeline.vala',
+    'AiInbox/Service.vala',
+    'AiInbox/Store.vala',
+    'AiInbox/View.vala',
     'AskMail.vala',
     'Composer.vala',
     'EditorToolbar.vala',

@@ -17,6 +17,7 @@ granite_dep = dependency('granite-9')
 adw_dep = dependency('libadwaita-1', version: '>= 1.5') # only where Granite has nothing
 gee_dep = dependency('gee-0.8')
 json_dep = dependency('json-glib-1.0')
+sqlite_dep = dependency('sqlite3')
 camel_dep = dependency('camel-1.2', version: '>= 3.58', required: false)
 if camel_dep.found()
     add_project_arguments('--define=HAS_CAMEL_3_58', language: 'vala')
@@ -44,6 +45,7 @@ dependencies = [
     adw_dep,
     gee_dep,
     json_dep,
+    sqlite_dep,
     camel_dep,
     libedataserver_dep,
     libedataserverui_dep,

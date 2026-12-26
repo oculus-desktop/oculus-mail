@@ -259,6 +259,9 @@ class Handler(socketserver.StreamRequestHandler):
                 label = "RFC822.HEADER" if "RFC822.HEADER" in items else "BODY[HEADER]"
                 data += b" %s {%d}\r\n" % (label.encode(), len(header)) + header
             elif "BODY" in items:
+                # A test makes a message the server will not hand over by putting these words in it
+                if b"never downloads" in m.source:
+                    continue
                 partial = re.search(r"<(\d+)\.(\d+)>", items)
                 body = m.source
                 label = "BODY[]"

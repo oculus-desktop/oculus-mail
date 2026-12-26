@@ -147,6 +147,7 @@ public class Mail.Application : Gtk.Application {
         add_action (manage_signatures_action);
 
         new InboxMonitor ().start.begin ();
+        AiInbox.Service.get_default ().start ();
     }
 
     public override void activate () {

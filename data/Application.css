@@ -181,3 +181,41 @@ headerbar entry.search > image:first-child {
     padding-top: 3px;
     padding-bottom: 3px;
 }
+
+/* The AI Inbox page */
+.ai-inbox .ai-subject {
+    font-weight: 600;
+}
+
+.ai-inbox .ai-banner,
+.ai-inbox .ai-topic {
+    margin: 0;
+    padding: 12px;
+}
+
+.ai-inbox list.ai-todos {
+    margin: 0;
+    padding: 0;
+}
+
+/* "Mark as done": a ring that fills with a check mark when pointed at */
+.ai-inbox button.ai-done {
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0;
+    border: 1px solid alpha(currentColor, 0.45);
+    border-radius: 50%;
+}
+
+.ai-inbox button.ai-done image {
+    opacity: 0;
+}
+
+.ai-inbox button.ai-done:hover image,
+.ai-inbox button.ai-done:focus-visible image {
+    opacity: 1;
+}
+
+.ai-inbox .ai-topic menubutton arrow {
+    -gtk-icon-source: -gtk-icontheme("pan-down-symbolic");
+}

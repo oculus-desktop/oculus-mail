@@ -7,6 +7,11 @@
       <summary>Whether settings from elementary Mail's schema have been copied</summary>
       <description>Whether settings from elementary Mail's schema have been copied</description>
     </key>
+    <key name="ai-inbox-enabled" type="b">
+      <default>false</default>
+      <summary>Whether the AI Inbox is turned on</summary>
+      <description>A model on this computer reads the last week of the inboxes to suggest to-dos and topics</description>
+    </key>
     <key name="window-maximized" type="b">
       <default>false</default>
       <summary>Whether the window was maximized on last run</summary>
