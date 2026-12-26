@@ -86,7 +86,9 @@ public class Mail.FolderPopover : Gtk.Popover {
     public void set_store (Camel.Store store) {
         folder_list.remove_all ();
 
-        store.get_folder_info.begin (null, Camel.StoreGetFolderInfoFlags.RECURSIVE, GLib.Priority.DEFAULT, null, (obj, res) => {
+        // The saved list, so the folders to move to don't wait for the server
+        var flags = Camel.StoreGetFolderInfoFlags.RECURSIVE | Camel.StoreGetFolderInfoFlags.FAST;
+        store.get_folder_info.begin (null, flags, GLib.Priority.DEFAULT, null, (obj, res) => {
             try {
                 var folder_info = store.get_folder_info.end (res);
                 update (folder_info, store);

@@ -19,6 +19,8 @@ finish-args:
   - --filesystem=xdg-run/oculus-models
   # Lets the AI gate start the model service when the setting is on
   - --talk-name=com.oculusdesktop.Models1
+  # Camel loads providers from one directory only; ours holds Exchange and Microsoft 365 plus links to the runtime's
+  - --env=EDS_CAMEL_PROVIDER_DIR=/app/lib64/evolution-data-server/camel-providers
 
 cleanup:
   - /include
@@ -29,6 +31,26 @@ cleanup:
   - '*.la'
 
 modules:
+  # Exchange and Microsoft 365, against the runtime's Evolution Data Server, as Stamp builds them
+  - name: evolution-ews
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DWITH_MSPACK=OFF
+      - -DWITH_EVOLUTION=OFF
+      - -DFORCE_INSTALL_PREFIX=ON
+    post-install:
+      - |
+        set -e
+        providers=/app/lib64/evolution-data-server/camel-providers
+        for file in /usr/lib64/evolution-data-server/camel-providers/*; do
+          ln -s "$file" "$providers/$(basename "$file")"
+        done
+    sources:
+      - type: git
+        url: https://gitlab.gnome.org/GNOME/evolution-ews.git
+        tag: 3.62.2
+        commit: 3875d4914f02a5262edfa6bb554482238515d214
+
   # Evolution Data Server, folks, Granite and Marble come from the Oculus Platform and SDK
   - name: mail
     buildsystem: meson

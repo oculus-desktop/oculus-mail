@@ -471,13 +471,40 @@ private void accounts_and_folders () {
     var projects = (Mail.FolderItemModel) folder ("me@example.com", "Projects");
     assert_false (projects.is_special_folder);
     assert_true (projects.editable);
-    assert_true (find_item (projects, "Old") != null);
+    wait_for ("the folders from the server", () => find_item (projects, "Old") != null);
     assert_cmpint (((Mail.FolderItemModel) folder ("me@example.com", "Archive")).pos, EQ, 5);
     assert_cmpint (((Mail.FolderItemModel) folder ("me@example.com", "Trash")).pos, EQ, 6);
 
     var own = session.get_own_addresses ();
     assert_true ("me@example.com" in own);
     assert_true ("work@example.net" in own);
+}
+
+private void folders_when_the_server_cannot_list_them () {
+    var refuse = Path.build_filename (root, "imap.log.nolist");
+    try {
+        FileUtils.set_contents (refuse, "");
+    } catch (FileError e) {
+        error (e.message);
+    }
+
+    Mail.Backend.Account? account = null;
+    foreach (var candidate in Mail.Backend.Session.get_default ().get_accounts ()) {
+        if (candidate.service.display_name == "me@example.com") {
+            account = candidate;
+        }
+    }
+    var item = new Mail.AccountItemModel (account);
+    var loaded = false;
+    item.load.begin ((obj, res) => {
+        item.load.end (res);
+        loaded = true;
+    });
+    wait_for ("the saved folders", () => loaded);
+    assert_nonnull (item.get_folder_item ("Projects"));
+    settle (500);
+    assert_nonnull (item.get_folder_item ("Projects"));
+    FileUtils.remove (refuse);
 }
 
 private void conversations_of_a_folder () {
@@ -1286,6 +1313,7 @@ private void closing_the_window () {
 
 private void add_scenarios () {
     Test.add_func ("/app/accounts", accounts_and_folders);
+    Test.add_func ("/app/folders-without-the-server", folders_when_the_server_cannot_list_them);
     Test.add_func ("/app/conversations", conversations_of_a_folder);
     Test.add_func ("/app/filters-and-search", filters_and_search);
     Test.add_func ("/app/reading-and-marking", reading_and_marking);

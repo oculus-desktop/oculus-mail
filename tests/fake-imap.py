@@ -8,6 +8,7 @@ usage: fake-imap.py PORT_FILE LOG_FILE
 It listens on a free port and writes the number to PORT_FILE. Every command it receives goes to LOG_FILE, so a test
 can check what the program asked the server to do."""
 
+import os
 import re
 import socketserver
 import sys
@@ -172,6 +173,9 @@ class Handler(socketserver.StreamRequestHandler):
         return (match.group(1) if match.group(1) is not None else match.group(2)), match.group(3)
 
     def do_list(self, args, literals, command="LIST"):
+        # A test makes this file to have the server refuse to list folders
+        if os.path.exists(self.server.log.name + ".nolist"):
+            return "NO folders are not available"
         _, rest = self.name_of(args)
         pattern, _ = self.name_of(rest)
         regex = "".join(".*" if c == "*" else "[^/]*" if c == "%" else re.escape(c) for c in pattern) + "$"
@@ -184,7 +188,7 @@ class Handler(socketserver.StreamRequestHandler):
                 self.send('* %s (%s) "/" "%s"' % (command, " ".join(flags), name))
 
     def do_lsub(self, args, literals):
-        self.do_list(args, literals, "LSUB")
+        return self.do_list(args, literals, "LSUB")
 
     def do_status(self, args, literals):
         name, _ = self.name_of(args)

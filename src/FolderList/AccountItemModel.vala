@@ -59,13 +59,53 @@ public class Mail.AccountItemModel : Marble.SourceList.ExpandableItem, Marble.So
     }
 
     public async void load () {
+        // The saved list first, without waiting for the server, which can take minutes or fail: an account with no
+        // folders is not shown at all. The server is then asked for what has changed.
+        if (yield read_folders (Camel.StoreGetFolderInfoFlags.RECURSIVE | Camel.StoreGetFolderInfoFlags.FAST)) {
+            read_folders.begin (Camel.StoreGetFolderInfoFlags.RECURSIVE);
+        } else {
+            yield read_folders (Camel.StoreGetFolderInfoFlags.RECURSIVE);
+        }
+    }
+
+    private async bool read_folders (Camel.StoreGetFolderInfoFlags flags) {
         try {
-            var folderinfo = yield offlinestore.get_folder_info (null, Camel.StoreGetFolderInfoFlags.RECURSIVE, GLib.Priority.DEFAULT, connect_cancellable);
+            var folderinfo = yield offlinestore.get_folder_info (null, flags, GLib.Priority.DEFAULT, connect_cancellable);
             if (folderinfo != null) {
                 show_info (folderinfo, this);
+                if (!(Camel.StoreGetFolderInfoFlags.FAST in flags)) {
+                    remove_unlisted (folderinfo);
+                }
+                return true;
             }
         } catch (Error e) {
-            critical (e.message);
+            if (!(e is GLib.IOError.CANCELLED)) {
+                warning ("Could not list the folders of %s: %s", name, e.message);
+            }
+        }
+
+        return false;
+    }
+
+    // Folders of the saved list that the server no longer has
+    private void remove_unlisted (Camel.FolderInfo folderinfo) {
+        var listed = new Gee.HashSet<string> ();
+        collect_names (folderinfo, listed);
+
+        foreach (var full_name in folder_items.keys.to_array ()) {
+            if (!(full_name in listed)) {
+                folder_items[full_name].parent.remove (folder_items[full_name]);
+                folder_items.unset (full_name);
+            }
+        }
+    }
+
+    private static void collect_names (Camel.FolderInfo? first, Gee.Set<string> names) {
+        unowned Camel.FolderInfo? folderinfo = first;
+        while (folderinfo != null) {
+            names.add (folderinfo.full_name);
+            collect_names ((Camel.FolderInfo?) folderinfo.child, names);
+            folderinfo = (Camel.FolderInfo?) folderinfo.next;
         }
     }
 
