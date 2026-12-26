@@ -107,6 +107,10 @@ public class Mail.Application : Gtk.Application {
         gtk_settings = Gtk.Settings.get_default ();
         gtk_settings.gtk_icon_theme_name = "elementary";
 
+        // Granite.init swaps the elementary stylesheet for an empty one, but Mail is styled by both
+        update_stylesheet ();
+        Granite.Settings.get_default ().notify["accent-color"].connect (update_stylesheet);
+
         var css_provider = new Gtk.CssProvider ();
         css_provider.load_from_resource ("/com/oculusdesktop/mail/Application.css");
         Gtk.StyleContext.add_provider_for_display (Gdk.Display.get_default (), css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -226,6 +230,33 @@ public class Mail.Application : Gtk.Application {
                 warning ("Failed to request autostart and background permissions: %s", e.message);
             }
         }
+    }
+    private void update_stylesheet () {
+        gtk_settings.gtk_theme_name = stylesheet_for (Granite.Settings.get_default ().accent_color);
+    }
+
+    // The elementary stylesheet whose accent is nearest to the person's
+    public static string stylesheet_for (Gdk.RGBA? accent) {
+        const string[] NAMES = { "blueberry", "strawberry", "orange", "banana", "lime", "mint",
+                                 "grape", "bubblegum", "cocoa", "slate", "latte" };
+        const uint32[] COLORS = { 0x3689e6, 0xed5353, 0xffa154, 0xf9c440, 0x68b723, 0x28bca3,
+                                  0xa56de2, 0xde3e80, 0x8a715e, 0x667885, 0xe7c591 };
+        int best = 0;
+        double best_distance = double.MAX;
+
+        for (int i = 0; accent != null && i < NAMES.length; i++) {
+            double red = accent.red * 255 - ((COLORS[i] >> 16) & 0xff);
+            double green = accent.green * 255 - ((COLORS[i] >> 8) & 0xff);
+            double blue = accent.blue * 255 - (COLORS[i] & 0xff);
+            double distance = red * red + green * green + blue * blue;
+
+            if (distance < best_distance) {
+                best_distance = distance;
+                best = i;
+            }
+        }
+
+        return "io.elementary.stylesheet." + NAMES[best];
     }
 }
 

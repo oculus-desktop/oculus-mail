@@ -1455,9 +1455,14 @@ private void closing_the_window () {
     wait_for ("with the folder that was open", () => "Quarterly report;" in subjects ());
 }
 
-// Granite styles the app in the person's accent color, over a theme of its own that must be left in place
+// The elementary stylesheet stays in place beside Granite's, in the person's accent color
 private void follows_the_accent_color () {
-    assert_cmpstr (Gtk.Settings.get_default ().gtk_theme_name, CompareOperator.EQ, "Granite-empty");
+    assert_cmpstr (Gtk.Settings.get_default ().gtk_theme_name, CompareOperator.EQ,
+                   Mail.Application.stylesheet_for (Granite.Settings.get_default ().accent_color));
+    Gdk.RGBA mint = {};
+    mint.parse ("#28bca3");
+    assert_cmpstr (Mail.Application.stylesheet_for (mint), CompareOperator.EQ, "io.elementary.stylesheet.mint");
+    assert_cmpstr (Mail.Application.stylesheet_for (null), CompareOperator.EQ, "io.elementary.stylesheet.blueberry");
 }
 
 private void add_scenarios () {
