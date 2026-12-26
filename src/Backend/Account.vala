@@ -71,7 +71,9 @@ public class Mail.Backend.Account : GLib.Object {
                 if (folder is Camel.OfflineFolder) {
                     unowned var offline_folder = (Camel.OfflineFolder) folder;
                     offline_folder.set_offline_sync (Camel.ThreeState.ON);
-                    if (download) {
+                    // Only a folder never fetched needs this: for the others Camel fetches what is new by itself, and
+                    // asking again makes a slow server slower
+                    if (download && folder.get_message_count () == 0) {
                         yield folder.refresh_info (GLib.Priority.LOW, null);
                         yield offline_folder.downsync (null, GLib.Priority.LOW, null);
                     }

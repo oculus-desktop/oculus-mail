@@ -25,6 +25,7 @@ public class Mail.ConversationList : Gtk.Box {
 
     private const int MARK_READ_TIMEOUT_SECONDS = 5;
     private const int NEEDS_REPLY_LIMIT = 12;
+    private const int ADD_AT_A_TIME = 500;
 
     public Gee.Map<Backend.Account, Camel.FolderInfo?> folder_info_per_account { get; private set; }
     public Gee.HashMap<string, Camel.Folder> folders { get; private set; }
@@ -832,11 +833,12 @@ public class Mail.ConversationList : Gtk.Box {
 
                                 var search_result_uids = get_search_result_uids (current_account.service.uid);
                                 if (search_result_uids != null) {
-#if HAS_CAMEL_3_58
-                                    var thread = new Camel.FolderThread (folder, (GLib.GenericArray<string>?) search_result_uids, Camel.FolderThreadFlags.NONE);
-#else
-                                    var thread = new Camel.FolderThread (folder, search_result_uids, false);
-#endif /* HAS_CAMEL_3_58 */
+                                    var loading_cancellable = cancellable;
+                                    var thread = yield build_thread (folder, search_result_uids);
+                                    // Another folder may have been opened meanwhile
+                                    if (loading_cancellable.is_cancelled ()) {
+                                        return;
+                                    }
                                     threads[current_account.service.uid] = thread;
 
 #if HAS_CAMEL_3_58
@@ -844,17 +846,26 @@ public class Mail.ConversationList : Gtk.Box {
 #else
                                     weak Camel.FolderThreadNode? child = thread.tree;
 #endif /* HAS_CAMEL_3_58 */
+                                    int added = 0;
                                     while (child != null) {
-                                        if (cancellable.is_cancelled ()) {
-                                            break;
-                                        }
-
                                         add_conversation_item (folder_info_flags[current_account.service.uid], child, thread, current_account.service.uid);
 #if HAS_CAMEL_3_58
                                         child = child.get_next ();
 #else
                                         child = child.next;
 #endif /* HAS_CAMEL_3_58 */
+                                        // A large folder is added in parts, so the window keeps drawing and answering
+                                        if (++added % ADD_AT_A_TIME == 0 && child != null) {
+                                            Idle.add (load_folder.callback);
+                                            yield;
+                                            if (loading_cancellable.is_cancelled ()) {
+                                                return;
+                                            }
+                                            // The folder changed meanwhile, and all of it was added again from that
+                                            if (threads[current_account.service.uid] != thread) {
+                                                break;
+                                            }
+                                        }
                                     }
                                 }
                             } catch (Error e) {
@@ -871,6 +882,26 @@ public class Mail.ConversationList : Gtk.Box {
 
         update_list ();
         update_placeholder ();
+    }
+
+    // Threading tens of thousands of messages takes long enough to be felt, so it is done off the main loop
+#if HAS_CAMEL_3_58
+    private async Camel.FolderThread build_thread (Camel.Folder folder, GenericArray<weak string> uids) {
+#else
+    private async Camel.FolderThread build_thread (Camel.Folder folder, GenericArray<string> uids) {
+#endif /* HAS_CAMEL_3_58 */
+        Camel.FolderThread? thread = null;
+        var worker = new Thread<void> ("thread-folder", () => {
+#if HAS_CAMEL_3_58
+            thread = new Camel.FolderThread (folder, (GLib.GenericArray<string>?) uids, Camel.FolderThreadFlags.NONE);
+#else
+            thread = new Camel.FolderThread (folder, uids, false);
+#endif /* HAS_CAMEL_3_58 */
+            Idle.add (build_thread.callback);
+        });
+        yield;
+        worker.join ();
+        return thread;
     }
 
     public async void refresh_folder (GLib.Cancellable? cancellable = null) {

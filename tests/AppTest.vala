@@ -178,6 +178,38 @@ CustomBinary=%s
 """.printf (name, Path.build_filename (root, "sendmail")));
 }
 
+// What editing an account in Online Accounts used to leave behind: identities that no account points to, still
+// enabled, with the old way of sending. Several, as the order the registry lists sources in is not fixed.
+private void write_orphaned_identities (string address) {
+    for (int i = 0; i < 8; i++) {
+        write_source ("orphan-identity-%s-%d".printf (address, i), """[Data Source]
+DisplayName=%s
+Enabled=true
+Parent=
+
+[Mail Identity]
+Address=%s
+Name=Old Name
+SignatureUid=none
+
+[Mail Submission]
+TransportUid=orphan-transport
+""".printf (address, address));
+    }
+    write_source ("orphan-transport", """[Data Source]
+DisplayName=Old server
+Enabled=true
+Parent=
+
+[Mail Transport]
+BackendName=sendmail
+
+[Sendmail Backend]
+UseCustomBinary=true
+CustomBinary=%s
+""".printf (Path.build_filename (root, "old-sendmail")));
+}
+
 private bool prepare () {
     data_dir = Environment.get_variable ("MAIL_TEST_DATA") ?? "tests";
     var registry_service = "/usr/share/dbus-1/services/org.gnome.evolution.dataserver.Sources5.service";
@@ -231,6 +263,10 @@ private bool prepare () {
 
         write_account ("one", "me@example.com", port_one);
         write_account ("two", "work@example.net", port_two);
+        put_file (Path.build_filename (root, "old-sendmail"), "#!/bin/sh\necho \"$@\" >> '%s/orphan.args'\ncat >/dev/null\n".printf (root));
+        FileUtils.chmod (Path.build_filename (root, "old-sendmail"), 0700);
+        write_orphaned_identities ("me@example.com");
+        write_orphaned_identities ("work@example.net");
 
         foreach (var path in new string[] { registry_service,
                  "/usr/share/dbus-1/services/org.gnome.evolution.dataserver.AddressBook10.service" }) {
@@ -831,7 +867,10 @@ private void sending () {
     }
 
     ((ActionGroup) composer).activate_action ("send", null);
-    wait_for ("the message at sendmail", () => "Subject: Hello" in slurp ("sent.mail"));
+    var old_way = Path.build_filename (root, "orphan.args");
+    wait_for ("the message at sendmail", () => "Subject: Hello" in (slurp ("sent.mail") ?? "") || FileUtils.test (old_way, FileTest.EXISTS));
+    // Sent the way the account says, not the way a left-over identity does
+    assert_false (FileUtils.test (old_way, FileTest.EXISTS));
     var sent = slurp ("sent.mail");
     assert_true ("From: me@example.com" in sent);
     assert_true ("anna@example.com" in sent);

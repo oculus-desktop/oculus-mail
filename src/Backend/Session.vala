@@ -418,29 +418,53 @@ public class Mail.Backend.Session : Camel.Session {
         return addresses;
     }
 
+    // The identity an account points to comes first: editing an account can leave identities behind that no account
+    // uses any more, still enabled and with the old way of sending
     private E.Source? get_mail_submission_source_from_email (Camel.InternetAddress from) throws GLib.Error {
-        var sources = registry.list_enabled (E.SOURCE_EXTENSION_MAIL_IDENTITY);
-        foreach (unowned E.Source source_item in sources) {
-            weak E.SourceMailIdentity mail_identity = (E.SourceMailIdentity)source_item.get_extension (E.SOURCE_EXTENSION_MAIL_IDENTITY);
-            if (source_item.has_extension (E.SOURCE_EXTENSION_MAIL_SUBMISSION)) {
-                var address = mail_identity.get_address ();
-                if (from.find_address (address, null) == 0) {
-                    return source_item;
-                }
+        foreach (unowned E.Source account in registry.list_enabled (E.SOURCE_EXTENSION_MAIL_ACCOUNT)) {
+            unowned var mail_account = (E.SourceMailAccount) account.get_extension (E.SOURCE_EXTENSION_MAIL_ACCOUNT);
+            var identity_uid = mail_account.identity_uid;
+            if (identity_uid == null || identity_uid == "") {
+                continue;
+            }
 
-                GLib.HashTable<string,string>? aliases = mail_identity.get_aliases_as_hash_table ();
-                if (aliases != null) {
-                    GLib.List<weak string> aliases_mails = aliases.get_keys ();
-                    foreach (weak string key in aliases_mails) {
-                        if (from.find_address (key, null) == 0) {
-                            return source_item;
-                        }
-                    }
-                }
+            var identity = registry.ref_source (identity_uid);
+            if (identity != null && can_send_as (identity, from)) {
+                return identity;
+            }
+        }
+
+        // An address that no account's identity has, such as one set up for sending only
+        foreach (unowned E.Source identity in registry.list_enabled (E.SOURCE_EXTENSION_MAIL_IDENTITY)) {
+            if (can_send_as (identity, from)) {
+                return identity;
             }
         }
 
         return null;
+    }
+
+    private static bool can_send_as (E.Source identity, Camel.InternetAddress from) {
+        if (!identity.has_extension (E.SOURCE_EXTENSION_MAIL_IDENTITY)
+            || !identity.has_extension (E.SOURCE_EXTENSION_MAIL_SUBMISSION)) {
+            return false;
+        }
+
+        unowned var mail_identity = (E.SourceMailIdentity) identity.get_extension (E.SOURCE_EXTENSION_MAIL_IDENTITY);
+        if (from.find_address (mail_identity.get_address (), null) == 0) {
+            return true;
+        }
+
+        var aliases = mail_identity.get_aliases_as_hash_table ();
+        if (aliases != null) {
+            foreach (unowned string alias in aliases.get_keys ()) {
+                if (from.find_address (alias, null) == 0) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private E.Source? get_transport_source_from_mail_submission_source (E.Source mail_submission_source) throws GLib.Error {

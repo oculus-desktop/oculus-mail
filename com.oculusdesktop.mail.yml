@@ -13,6 +13,9 @@ finish-args:
   - --socket=wayland
   - --talk-name=org.gnome.evolution.dataserver.AddressBook10
   - --talk-name=org.gnome.evolution.dataserver.Sources5
+  # Sign-ins made in Online Accounts, such as Microsoft 365, and the password prompt
+  - --talk-name=org.gnome.OnlineAccounts
+  - --talk-name=org.gnome.keyring.SystemPrompter
   # Settings from before the Flatpak kept its own, under the name they had then
   - --metadata=X-DConf=migrate-path=/io/elementary/mail/
   # Ask, plain-words search and reply hints use the model service that runs on this computer
