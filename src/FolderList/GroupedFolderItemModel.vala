@@ -83,8 +83,17 @@ public class Mail.GroupedFolderItemModel : Marble.SourceList.Item {
 
     private void add_account (Mail.Backend.Account account) {
         lock (account_folderinfo) {
-            account_folderinfo.set (account, null);
+            var full_name = build_folder_full_name (account);
+            account_folderinfo.set (account, full_name != null ? account.find_folder (full_name) : null);
         }
+        update_infos ();
+        account.connected.connect (on_connected);
+        if (account.is_connected) {
+            load_folder_info.begin (account);
+        }
+    }
+
+    private void on_connected (Mail.Backend.Account account) {
         load_folder_info.begin (account);
     }
 

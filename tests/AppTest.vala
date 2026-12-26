@@ -185,6 +185,13 @@ private bool prepare () {
         return false;
     }
 
+    // Started again by a scenario: what the first run left is used as it is, and its servers are still running
+    var again = Environment.get_variable ("MAIL_TEST_RESTART");
+    if (again != null) {
+        root = again;
+        return true;
+    }
+
     try {
         root = DirUtils.make_tmp ("mail-app-test-XXXXXX");
         foreach (var name in new string[] { "home", "config", "data", "cache", "run", "services" }) {
@@ -259,6 +266,54 @@ private Mail.MainWindow? main_window () {
         }
     }
     return null;
+}
+
+// ---- a second start, with a server that takes long to answer ----
+
+private const int SLOW_SECONDS = 5;
+
+private void restart_with_a_slow_server () {
+    var slow = Path.build_filename (root, "imap.log.slow");
+    try {
+        FileUtils.set_contents (slow, SLOW_SECONDS.to_string ());
+        var launcher = new SubprocessLauncher (SubprocessFlags.STDOUT_PIPE | SubprocessFlags.STDERR_MERGE);
+        launcher.setenv ("MAIL_TEST_RESTART", root, true);
+        var child = launcher.spawnv ({ FileUtils.read_link ("/proc/self/exe") });
+        string output;
+        child.communicate_utf8 (null, null, out output, null);
+        if (!child.get_successful ()) {
+            printerr ("%s\n", output);
+        }
+        assert_true (child.get_successful ());
+    } catch (Error e) {
+        error (e.message);
+    }
+    FileUtils.remove (slow);
+}
+
+// Everything here has to be quicker than one reply from the server
+private void saved_mail_before_the_server () {
+    var started = get_monotonic_time ();
+    var last = started;
+    int64 longest = 0;
+    var ticks = Timeout.add (50, () => {
+        var now = get_monotonic_time ();
+        longest = int64.max (longest, now - last);
+        last = now;
+        return Source.CONTINUE;
+    });
+
+    wait_for ("the saved folders", () => folder ("me@example.com", "Drafts") != null, SLOW_SECONDS - 1);
+    open_folder ("me@example.com", "Inbox", "Quarterly report;");
+    open_conversation ("Quarterly report");
+    wait_for ("the saved message", () => {
+        var found = messages ();
+        return ((Mail.MessageListItem) found[found.length - 1]).mime_message != null;
+    }, SLOW_SECONDS - 1);
+    assert_cmpint ((int) (get_monotonic_time () - started), LT, SLOW_SECONDS * 1000000);
+    Source.remove (ticks);
+    // The window never froze
+    assert_cmpint ((int) longest, LT, 1000000);
 }
 
 // ---- looking at and driving the window ----
@@ -480,6 +535,27 @@ private void accounts_and_folders () {
     assert_true ("work@example.net" in own);
 }
 
+private int files_below (File directory) {
+    int found = 0;
+    try {
+        var children = directory.enumerate_children ("standard::name,standard::type", FileQueryInfoFlags.NONE);
+        FileInfo info;
+        while ((info = children.next_file ()) != null) {
+            var child = directory.get_child (info.get_name ());
+            found += info.get_file_type () == FileType.DIRECTORY ? files_below (child) : 1;
+        }
+    } catch (Error e) {
+        debug (e.message);
+    }
+    return found;
+}
+
+private void inbox_is_kept () {
+    var cache = File.new_for_path (Path.build_filename (root, "cache", "evolution", "mail", "account-one", "folders", "INBOX", "cur"));
+    // Every message of the Inbox, also those nobody has opened
+    wait_for ("the messages to be downloaded", () => files_below (cache) >= 4);
+}
+
 private void folders_when_the_server_cannot_list_them () {
     var refuse = Path.build_filename (root, "imap.log.nolist");
     try {
@@ -494,13 +570,10 @@ private void folders_when_the_server_cannot_list_them () {
             account = candidate;
         }
     }
+    assert_true (account.is_connected);
     var item = new Mail.AccountItemModel (account);
-    var loaded = false;
-    item.load.begin ((obj, res) => {
-        item.load.end (res);
-        loaded = true;
-    });
-    wait_for ("the saved folders", () => loaded);
+    // What was saved is there at once, and stays when the server then refuses to list anything
+    item.load ();
     assert_nonnull (item.get_folder_item ("Projects"));
     settle (500);
     assert_nonnull (item.get_folder_item ("Projects"));
@@ -1313,6 +1386,7 @@ private void closing_the_window () {
 
 private void add_scenarios () {
     Test.add_func ("/app/accounts", accounts_and_folders);
+    Test.add_func ("/app/inbox-is-kept", inbox_is_kept);
     Test.add_func ("/app/folders-without-the-server", folders_when_the_server_cannot_list_them);
     Test.add_func ("/app/conversations", conversations_of_a_folder);
     Test.add_func ("/app/filters-and-search", filters_and_search);
@@ -1336,6 +1410,7 @@ private void add_scenarios () {
     Test.add_func ("/app/signatures", signatures);
     Test.add_func ("/app/insert-link", inserting_links);
     Test.add_func ("/app/session-errors", errors_from_the_session);
+    Test.add_func ("/app/restart-with-a-slow-server", restart_with_a_slow_server);
     Test.add_func ("/app/closing", closing_the_window);
 }
 
@@ -1382,7 +1457,12 @@ public int test_entry ([CCode (array_length_pos = 0.9)] string[] args) {
     if (Gtk.init_check ()) {
         Test.init (ref args);
         Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR);
-        add_scenarios ();
+        var restarted = Environment.get_variable ("MAIL_TEST_RESTART") != null;
+        if (restarted) {
+            Test.add_func ("/restarted/saved-mail-first", saved_mail_before_the_server);
+        } else {
+            add_scenarios ();
+        }
 
         serve_notifications ();
         app = new Mail.Application ();
@@ -1395,8 +1475,10 @@ public int test_entry ([CCode (array_length_pos = 0.9)] string[] args) {
         result = Test.run ();
     }
 
-    imap.force_exit ();
-    models.force_exit ();
-    remove_tree (File.new_for_path (root));
+    if (Environment.get_variable ("MAIL_TEST_RESTART") == null) {
+        imap.force_exit ();
+        models.force_exit ();
+        remove_tree (File.new_for_path (root));
+    }
     return result;
 }

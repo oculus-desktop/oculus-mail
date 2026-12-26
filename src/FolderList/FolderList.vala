@@ -157,8 +157,12 @@ public class Mail.FolderList : Gtk.Box {
         account_items[account.service.uid] = account_item;
         account_item.start_edit.connect ((item) => source_list.start_editing_item (item));
         source_list.root.add (account_item);
-        account_item.load.begin ((obj, res) => {
-            account_item.load.end (res);
+        // Once from what is saved, and again when the server has answered
+        account_item.loaded.connect (() => {
+            // Not over a folder the person has picked since
+            if (source_list.selected != null) {
+                return;
+            }
 
             string selected_folder_uid, selected_folder_name;
             settings.get ("selected-folder", "(ss)", out selected_folder_uid, out selected_folder_name);
@@ -168,6 +172,12 @@ public class Mail.FolderList : Gtk.Box {
             } else if (selected_folder_uid == "GROUPED") {
                 select_saved_folder (session_source_item, selected_folder_name);
             }
+        });
+        // In a later turn: in a window opened again the accounts are already there, and nothing is listening for a
+        // selected folder until this list has been built
+        Idle.add (() => {
+            account_item.load ();
+            return Source.REMOVE;
         });
     }
 

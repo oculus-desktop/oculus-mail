@@ -13,6 +13,7 @@ import re
 import socketserver
 import sys
 import threading
+import time
 
 lock = threading.RLock()
 
@@ -133,6 +134,12 @@ class Handler(socketserver.StreamRequestHandler):
                 command, _, args = args.partition(" ")
                 command = "UID " + command.upper()
             handler = getattr(self, "do_" + command.replace(" ", "_").lower(), None)
+            # A test writes a number of seconds into this file to make every reply that late
+            try:
+                with open(self.server.log.name + ".slow", encoding="utf-8") as slow:
+                    time.sleep(float(slow.read()))
+            except FileNotFoundError:
+                pass
             try:
                 if command == "LOGOUT":
                     self.send("* BYE")

@@ -58,33 +58,36 @@ public class Mail.AccountItemModel : Marble.SourceList.ExpandableItem, Marble.So
         return folder_items[full_name];
     }
 
-    public async void load () {
-        // The saved list first, without waiting for the server, which can take minutes or fail: an account with no
-        // folders is not shown at all. The server is then asked for what has changed.
-        if (yield read_folders (Camel.StoreGetFolderInfoFlags.RECURSIVE | Camel.StoreGetFolderInfoFlags.FAST)) {
-            read_folders.begin (Camel.StoreGetFolderInfoFlags.RECURSIVE);
-        } else {
-            yield read_folders (Camel.StoreGetFolderInfoFlags.RECURSIVE);
+    public void load () {
+        if (account.folders != null) {
+            show_info (account.folders, this);
+            loaded ();
+        }
+
+        // A method, not a lambda: the account outlives the window, and must not keep this alive
+        account.connected.connect (on_connected);
+        if (account.is_connected) {
+            read_from_server.begin ();
         }
     }
 
-    private async bool read_folders (Camel.StoreGetFolderInfoFlags flags) {
+    private void on_connected () {
+        read_from_server.begin ();
+    }
+
+    private async void read_from_server () {
         try {
-            var folderinfo = yield offlinestore.get_folder_info (null, flags, GLib.Priority.DEFAULT, connect_cancellable);
-            if (folderinfo != null) {
-                show_info (folderinfo, this);
-                if (!(Camel.StoreGetFolderInfoFlags.FAST in flags)) {
-                    remove_unlisted (folderinfo);
-                }
-                return true;
+            yield account.read_folders (Camel.StoreGetFolderInfoFlags.RECURSIVE, connect_cancellable);
+            if (account.folders != null) {
+                show_info (account.folders, this);
+                remove_unlisted (account.folders);
+                loaded ();
             }
         } catch (Error e) {
             if (!(e is GLib.IOError.CANCELLED)) {
                 warning ("Could not list the folders of %s: %s", name, e.message);
             }
         }
-
-        return false;
     }
 
     // Folders of the saved list that the server no longer has

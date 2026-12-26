@@ -53,6 +53,9 @@ public class Mail.ConversationList : Gtk.Box {
     private GLib.Cancellable needs_reply_cancellable = new GLib.Cancellable ();
 
     construct {
+        // A folder opened before its server had answered shows what is saved. Ask for the rest once it has.
+        Backend.Session.get_default ().account_connected.connect (on_account_connected);
+
         width_request = 204; // the narrowest the GTK 3 search bar let this pane get
         orientation = VERTICAL;
         add_css_class (Granite.STYLE_CLASS_VIEW);
@@ -745,6 +748,12 @@ public class Mail.ConversationList : Gtk.Box {
         for (unowned Camel.FolderThreadNode? child = node.child; child != null; child = child.next) {
 #endif /* HAS_CAMEL_3_58 */
             set_thread_flag (child, flag);
+        }
+    }
+
+    private void on_account_connected (Backend.Account account) {
+        if (folder_info_per_account != null && folder_info_per_account.has_key (account)) {
+            refresh_folder.begin (cancellable);
         }
     }
 

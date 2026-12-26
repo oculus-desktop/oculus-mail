@@ -25,6 +25,8 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
 
     private Mail.WebView web_view;
     private GLib.Cancellable loading_cancellable;
+    private Gtk.Box loading_box;
+    private Gtk.Label loading_label;
 
     private Gtk.InfoBar calendar_info_bar;
     private Gtk.InfoBar blocked_images_infobar;
@@ -308,8 +310,22 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
         web_view.load_finished.connect (on_load_finished);
 
 
+        var loading_spinner = new Gtk.Spinner () {
+            spinning = true
+        };
+        loading_label = new Gtk.Label (_("Loading message from the server…"));
+        loading_box = new Gtk.Box (HORIZONTAL, 6) {
+            halign = CENTER,
+            margin_top = 24,
+            margin_bottom = 24,
+            visible = false
+        };
+        loading_box.append (loading_spinner);
+        loading_box.append (loading_label);
+
         var secondary_box = new Gtk.Box (VERTICAL, 0);
         secondary_box.append (separator);
+        secondary_box.append (loading_box);
         secondary_box.append (calendar_info_bar);
         secondary_box.append (blocked_images_infobar);
         secondary_box.append (web_view);
@@ -517,10 +533,18 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
     private async void get_message () {
         var folder = message_info.summary.folder;
         Camel.MimeMessage? message = null;
+        // Only said when the message is not on this computer yet
+        loading_box.visible = folder.get_message_cached (message_info.uid) == null;
         try {
             message = yield folder.get_message (message_info.uid, GLib.Priority.DEFAULT, loading_cancellable);
+            loading_box.visible = false;
         } catch (Error e) {
             warning ("Could not get message. %s", e.message);
+            loading_box.get_first_child ().visible = false;
+            loading_label.label = _("Could not load this message from the server.");
+            loading_box.visible = true;
+            // Opening it again tries again
+            message_loaded = false;
         }
 
         var flags = (Camel.FolderFlags)folder.get_flags ();

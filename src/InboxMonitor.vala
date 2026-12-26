@@ -41,6 +41,13 @@ public class Mail.InboxMonitor : GLib.Object {
         });
 
         session.account_added.connect (add_account);
+        session.account_connected.connect ((account) => {
+            if (inbox_folders.contains (account)) {
+                inbox_folder_synchronize_sync.begin (account);
+            } else {
+                add_account (account);
+            }
+        });
         session.account_removed.connect (remove_account);
     }
 

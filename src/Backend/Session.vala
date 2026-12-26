@@ -29,6 +29,8 @@ public class Mail.Backend.Session : Camel.Session {
     }
 
     public signal void account_added (Mail.Backend.Account account);
+    // The server of the account has answered
+    public signal void account_connected (Mail.Backend.Account account);
     public signal void account_removed (Mail.Backend.Account account);
     public signal void signature_changed ();
 
@@ -79,11 +81,13 @@ public class Mail.Backend.Session : Camel.Session {
         }
 
         var sources = registry.list_sources (E.SOURCE_EXTENSION_MAIL_ACCOUNT);
-        sources.foreach (add_source);
+        foreach (var source_item in sources) {
+            yield add_source (source_item);
+        }
 
         registry.source_added.connect ((source_item) => {
             if (source_item.has_extension (E.SOURCE_EXTENSION_MAIL_ACCOUNT)) {
-                add_source (source_item);
+                add_source.begin (source_item);
             }
 
             check_for_signature_change (source_item);
@@ -93,6 +97,12 @@ public class Mail.Backend.Session : Camel.Session {
 
         starting = false;
         start_finished ();
+
+        // Only now that every saved account is on screen: connecting one while another is being added fails, as the
+        // session is offline for that moment
+        foreach (var account in accounts) {
+            account.manage_connection.begin (GLib.NetworkMonitor.get_default ().network_available);
+        }
     }
 
     public override bool authenticate_sync (Camel.Service service, string? mechanism, GLib.Cancellable? cancellable = null) throws GLib.Error {
@@ -299,17 +309,42 @@ public class Mail.Backend.Session : Camel.Session {
         return null;
     }
 
-    private void add_source (E.Source source) {
+    private async void add_source (E.Source source) {
         unowned string uid = source.get_uid ();
         if (uid == "vfolder") {
             return;
         }
 
         unowned var extension = (E.SourceMailAccount) source.get_extension (E.SOURCE_EXTENSION_MAIL_ACCOUNT);
+        Camel.Service? service = null;
         try {
-            add_service (uid, extension.backend_name, Camel.ProviderType.STORE);
+            // A store made while the session is offline stays offline until told otherwise, and reads what is saved
+            // without going to the server. An account added later has nothing saved.
+            var was_online = get_online ();
+            if (starting) {
+                set_online (false);
+            }
+            try {
+                service = add_service (uid, extension.backend_name, Camel.ProviderType.STORE);
+            } finally {
+                set_online (was_online);
+            }
         } catch (Error e) {
             critical (e.message);
+            return;
+        }
+
+        if (!(service is Camel.OfflineStore)) {
+            return;
+        }
+
+        var account = new Account (service);
+        yield account.load_saved ();
+        account.connected.connect ((connected) => account_connected (connected));
+        accounts.add (account);
+        account_added (account);
+        if (!starting) {
+            account.manage_connection.begin (GLib.NetworkMonitor.get_default ().network_available);
         }
     }
 
@@ -328,11 +363,6 @@ public class Mail.Backend.Session : Camel.Session {
             /* Track the proxy resolver for this service. */
             //TODO: mail_session_configure_proxy_resolver (registry, service);
             source.bind_property ("display-name", service, "display-name", BindingFlags.SYNC_CREATE);
-            if (service is Camel.OfflineStore) {
-                var account = new Account (service);
-                accounts.add (account);
-                account_added (account);
-            }
         }
 
         return service;
