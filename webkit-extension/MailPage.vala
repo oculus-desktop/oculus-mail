@@ -31,6 +31,38 @@ public class Mail.Page : Object {
         }
     """;
 
+    // The view is made as tall as the page, so a page that sizes itself to the view ("height: 100%", which much mail
+    // does) would stay a sliver: it is let grow with its content instead. Content that still sticks out, such as
+    // anything placed absolutely, only shows in the scroll height, which otherwise is never less than the view's.
+    private const string JS_PAGE_HEIGHT = """
+        if (!document.getElementById('oculus-mail-height')) {
+            var style = document.createElement('style');
+            style.id = 'oculus-mail-height';
+            style.textContent = 'html, body { height: auto !important; max-height: none !important; }';
+            (document.head || document.documentElement).appendChild(style);
+        }
+        var root = document.documentElement;
+        var body = document.body;
+        // A height set on the element itself with !important beats any style sheet
+        root.style.removeProperty('height');
+        body.style.removeProperty('height');
+        // Without a doctype, a percentage also means of the view further in: a wrapper that does that and scrolls
+        // would hide everything
+        for (var i = 0; i < body.children.length; i++) {
+            if (body.children[i].style.height.indexOf('%') > 0) {
+                body.children[i].style.height = 'auto';
+            }
+        }
+        var height = Math.max(body.offsetHeight, root.offsetHeight);
+        if (root.scrollHeight > root.clientHeight) {
+            height = Math.max(height, root.scrollHeight);
+        }
+        if (body.scrollHeight > body.clientHeight) {
+            height = Math.max(height, body.scrollHeight);
+        }
+        height;
+    """;
+
     private const string JS_CLEAN_HTML = """
         var body = document.querySelector('#elementary-message-body');
         body.removeAttribute ("contenteditable");
@@ -111,10 +143,7 @@ public class Mail.Page : Object {
                 message.send_reply (new WebKit.UserMessage ("get-body-html", new Variant.take_string (val.to_string ())));
                 return true;
             case "get-page-height":
-                JSC.Value val = js_context.evaluate ("""
-                // The content's own height: what the view reports would keep a height once set too tall
-                Math.max(document.body.offsetHeight, document.documentElement.offsetHeight);
-                """, -1);
+                JSC.Value val = js_context.evaluate (JS_PAGE_HEIGHT, -1);
                 message.send_reply (new WebKit.UserMessage ("get-page-height", new Variant.int32 (val.to_int32 ())));
                 return true;
             case "set-image-loading-enabled":

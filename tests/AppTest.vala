@@ -592,6 +592,38 @@ private void inbox_is_kept () {
     wait_for ("the messages to be downloaded", () => files_below (cache) >= 4);
 }
 
+// Newsletters and much of what Outlook sends style the page to fill the window it is shown in
+private void pages_that_fill_the_window () {
+    var content = "<div style=\"height:600px\">tall</div>";
+    string[] pages = {
+        "<html><body>" + content + "</body></html>",
+        "<html style=\"height:100%\"><body style=\"height:100%;margin:0\">" + content + "</body></html>",
+        "<html><head><style>html,body{height:100% !important}</style></head><body><table height=\"100%\"><tr><td>" + content + "</td></tr></table></body></html>",
+        "<html style=\"height:100%\"><body style=\"height:100%\"><div style=\"height:100%;overflow:auto\">" + content + "</div></body></html>",
+        "<html><body style=\"height:100%;overflow:hidden\">" + content + "</body></html>",
+        "<html><body><div style=\"position:absolute;top:0\">" + content + "</div></body></html>"
+    };
+    for (int i = 0; i < pages.length; i++) {
+        var view = new Mail.WebView () {
+            bind_height_to_page_height = true,
+            vexpand = false,
+            valign = Gtk.Align.START
+        };
+        var window = new Gtk.Window () {
+            child = view,
+            default_width = 500,
+            default_height = 300
+        };
+        window.present ();
+        view.load_html (pages[i]);
+        settle (1500);
+        assert_cmpint (view.height_request, GE, 600);
+        // And not ever growing
+        assert_cmpint (view.height_request, LT, 700);
+        window.destroy ();
+    }
+}
+
 private void folders_when_the_server_cannot_list_them () {
     var refuse = Path.build_filename (root, "imap.log.nolist");
     try {
@@ -1425,6 +1457,7 @@ private void closing_the_window () {
 
 private void add_scenarios () {
     Test.add_func ("/app/accounts", accounts_and_folders);
+    Test.add_func ("/app/fill-the-window", pages_that_fill_the_window);
     Test.add_func ("/app/inbox-is-kept", inbox_is_kept);
     Test.add_func ("/app/folders-without-the-server", folders_when_the_server_cannot_list_them);
     Test.add_func ("/app/conversations", conversations_of_a_folder);
