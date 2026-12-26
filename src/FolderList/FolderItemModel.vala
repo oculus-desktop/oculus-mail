@@ -36,6 +36,9 @@ public class Mail.FolderItemModel : Marble.SourceList.ExpandableItem {
 
     construct {
         cancellable = new GLib.Cancellable ();
+        // update_infos () first runs while the properties are being set, before the parent class has made itself not
+        // editable, so what it decided is applied again
+        editable = !is_special_folder;
     }
 
     ~FolderItemModel () {
@@ -182,7 +185,11 @@ public class Mail.FolderItemModel : Marble.SourceList.ExpandableItem {
         }
 
         try {
+            // Held until the rename is over: evolution-data-server's IMAP rename drops its own reference to the folder
+            // and goes on using it, which crashes when nothing else has it open
+            var held = yield offlinestore.get_folder (folder_info.full_name, 0, GLib.Priority.DEFAULT, cancellable);
             yield offlinestore.rename_folder (folder_info.full_name, new_full_name, GLib.Priority.DEFAULT, cancellable);
+            debug ("Renamed %s", held.full_name);
         } catch (Error e) {
             if (name == old_name) {
                 notify["name"].connect (cancel_rename);

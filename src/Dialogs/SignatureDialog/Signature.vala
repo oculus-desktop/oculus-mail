@@ -19,7 +19,7 @@
 
 public class Mail.Signature : Gtk.ListBoxRow {
     public string title { get; set; }
-    public string content { get; set; }
+    public string content { get; set; default = ""; }
     public string uid { get; private set; }
     public bool is_deleted { get { return timeout_id != 0; } }
 
@@ -37,7 +37,8 @@ public class Mail.Signature : Gtk.ListBoxRow {
             string content;
             size_t length;
             yield signature_source.mail_signature_load (GLib.Priority.DEFAULT, null, out content, out length);
-            this.content = content;
+            // A signature that was just made has nothing on disk, which is read as no text at all
+            this.content = content ?? "";
         } catch (Error e) {
             warning ("Failed to load signature '%s': %s", title, e.message);
         }
@@ -53,7 +54,9 @@ public class Mail.Signature : Gtk.ListBoxRow {
     public async void save () {
         signature_source.display_name = title;
         try {
-            yield signature_source.mail_signature_replace (content, content.length, GLib.Priority.DEFAULT, null);
+            // Evolution cannot write an empty text, so an emptied signature is saved as a line break
+            var text = content != "" ? content : "\n";
+            yield signature_source.mail_signature_replace (text, text.length, GLib.Priority.DEFAULT, null);
             yield signature_source.write (null);
         } catch (Error e) {
             warning ("Failed to save signature '%s': %s", title, e.message);

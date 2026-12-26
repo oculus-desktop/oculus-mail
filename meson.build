@@ -126,3 +126,50 @@ test('reply-headers',
         dependencies: [glib_dep, gobject_dep]
     )
 )
+
+# The program's own sources, driven by tests/ProgramTest.vala and tests/AppTest.vala. Its main() is renamed out of the way, and
+# tests/entry.c calls the test's instead.
+test_entry = static_library('test-entry', 'tests/entry.c', build_by_default: false)
+
+program_test_sources = []
+foreach source : vala_files
+    program_test_sources += source
+endforeach
+
+test('program',
+    executable('program-test',
+        program_test_sources,
+        files('tests/ProgramTest.vala'),
+        config_file,
+        asresources,
+        dependencies: dependencies,
+        c_args: ['-Dmain=mail_program_main', '-DWEBKIT_EXTENSION_PATH="' + webkit2_extension_path + '"'],
+        link_whole: test_entry,
+        build_by_default: false
+    ),
+    env: ['GSETTINGS_BACKEND=memory', 'GSETTINGS_SCHEMA_DIR=' + meson.current_build_dir()],
+    depends: test_schemas
+)
+
+# The whole program against a private session bus, a real source registry and a fake IMAP server on 127.0.0.1
+test('app',
+    executable('app-test',
+        program_test_sources,
+        files('tests/AppTest.vala'),
+        config_file,
+        asresources,
+        dependencies: dependencies,
+        c_args: ['-Dmain=mail_program_main', '-DWEBKIT_EXTENSION_PATH="' + webkit2_extension_path + '"'],
+        link_whole: test_entry,
+        build_by_default: false
+    ),
+    env: [
+        'GSETTINGS_BACKEND=memory',
+        'GSETTINGS_SCHEMA_DIR=' + meson.current_build_dir(),
+        'MAIL_TEST_DATA=' + meson.current_source_dir() / 'tests',
+        'WEBKIT_EXTENSION_PATH=' + meson.current_build_dir() / 'webkit-extension'
+    ],
+    depends: [test_schemas, webkit_extension],
+    is_parallel: false,
+    timeout: 300
+)

@@ -282,6 +282,8 @@ public class Mail.ConversationList : Gtk.Box {
         ((SimpleAction) window.lookup_action (MainWindow.ACTION_MARK_STAR)).set_enabled (!item.flagged);
         ((SimpleAction) window.lookup_action (MainWindow.ACTION_MARK_UNSTAR)).set_enabled (item.flagged);
         conversation_selected (item.node);
+        // The arrow keys select too, and what is shown counts as read
+        start_mark_read_timeout (item);
     }
 
     private void select_row_at_index (uint index) {
@@ -866,14 +868,8 @@ public class Mail.ConversationList : Gtk.Box {
         refresh_stack.set_visible_child_name ("spinner");
         refreshing++;
 
-        Camel.Folder[] opened = {};
-        lock (folders) {
-            foreach (var folder in folders.values) {
-                opened += folder;
-            }
-        }
-
-        foreach (var folder in opened) {
+        // Over a copy: another folder can be opened while these are still being fetched
+        foreach (var folder in open_folders ().values) {
             try {
                 yield folder.refresh_info (GLib.Priority.DEFAULT, cancellable);
             } catch (Error e) {

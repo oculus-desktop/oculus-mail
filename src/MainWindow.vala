@@ -405,7 +405,10 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
         Mail.Application.settings.set_boolean ("window-maximized", maximized);
 
         if (!maximized && !fullscreened) {
-            Mail.Application.settings.set ("window-size", "(ii)", get_width (), get_height ());
+            // The default size follows resizing. get_width () leaves out the frame's border, where GTK draws one.
+            int width, height;
+            get_default_size (out width, out height);
+            Mail.Application.settings.set ("window-size", "(ii)", width, height);
         }
     }
 }

@@ -1,0 +1,22 @@
+# No RPM spec: what the program and its tests build against
+pkgconfig(camel-1.2)
+pkgconfig(folks)
+pkgconfig(gee-0.8)
+pkgconfig(gio-2.0)
+pkgconfig(glib-2.0)
+pkgconfig(gobject-2.0)
+pkgconfig(gtk4)
+pkgconfig(granite-9)
+pkgconfig(json-glib-1.0)
+pkgconfig(libadwaita-1)
+pkgconfig(libedataserver-1.2)
+pkgconfig(libedataserverui4-1.0)
+pkgconfig(libportal)
+pkgconfig(libportal-gtk4)
+pkgconfig(marble-9)
+pkgconfig(marble-core-1)
+pkgconfig(webkitgtk-6.0)
+pkgconfig(webkitgtk-web-process-extension-6.0)
+# The app test runs these, and skips without them
+python3
+evolution-data-server

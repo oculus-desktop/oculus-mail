@@ -3,7 +3,7 @@ extension_files = files(
     'MailPage.vala',
 )
 
-shared_module('com.oculusdesktop.mail-webkit-extension',
+webkit_extension = shared_module('com.oculusdesktop.mail-webkit-extension',
     extension_files,
     dependencies: extension_dependencies,
     install: true,
