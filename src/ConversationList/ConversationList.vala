@@ -207,6 +207,9 @@ public class Mail.ConversationList : Gtk.Box {
         conversation_action_bar.pack_end (build_needs_reply_hints ());
         conversation_action_bar.add_css_class (Granite.STYLE_CLASS_FLAT);
 
+        list_overlay.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
+        conversation_action_bar.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
+
         append (search_header);
         append (list_overlay);
         append (conversation_action_bar);

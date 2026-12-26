@@ -25,7 +25,6 @@ public class Mail.MessageList : Gtk.Box {
     construct {
         message_list = new ListStore (typeof (MessageListItem));
 
-        add_css_class (Granite.STYLE_CLASS_BACKGROUND);
 
         var application_instance = (Gtk.Application) GLib.Application.get_default ();
 
@@ -203,6 +202,7 @@ public class Mail.MessageList : Gtk.Box {
 
         orientation = VERTICAL;
         append (headerbar);
+        body_box.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
         append (body_box);
     }
 

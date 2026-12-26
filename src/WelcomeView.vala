@@ -75,7 +75,11 @@ public class Mail.WelcomeView : Gtk.Box {
 
         var main_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
         main_box.append (headerbar);
-        main_box.append (grid);
+        // The grid is only as big as what is in it, so the page behind it is painted
+        var page = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+        page.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
+        page.append (grid);
+        main_box.append (page);
 
         var window_handle = new Gtk.WindowHandle () {
             child = main_box,
