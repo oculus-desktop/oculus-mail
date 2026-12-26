@@ -1455,7 +1455,13 @@ private void closing_the_window () {
     wait_for ("with the folder that was open", () => "Quarterly report;" in subjects ());
 }
 
+// Granite styles the app in the person's accent color, over a theme of its own that must be left in place
+private void follows_the_accent_color () {
+    assert_cmpstr (Gtk.Settings.get_default ().gtk_theme_name, CompareOperator.EQ, "Granite-empty");
+}
+
 private void add_scenarios () {
+    Test.add_func ("/app/accent", follows_the_accent_color);
     Test.add_func ("/app/accounts", accounts_and_folders);
     Test.add_func ("/app/fill-the-window", pages_that_fill_the_window);
     Test.add_func ("/app/inbox-is-kept", inbox_is_kept);

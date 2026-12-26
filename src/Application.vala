@@ -107,9 +107,6 @@ public class Mail.Application : Gtk.Application {
         gtk_settings = Gtk.Settings.get_default ();
         gtk_settings.gtk_icon_theme_name = "elementary";
 
-        check_theme ();
-        gtk_settings.notify["gtk-theme-name"].connect (check_theme);
-
         var css_provider = new Gtk.CssProvider ();
         css_provider.load_from_resource ("/com/oculusdesktop/mail/Application.css");
         Gtk.StyleContext.add_provider_for_display (Gdk.Display.get_default (), css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -228,12 +225,6 @@ public class Mail.Application : Gtk.Application {
             } else {
                 warning ("Failed to request autostart and background permissions: %s", e.message);
             }
-        }
-    }
-
-    private void check_theme () {
-        if (!gtk_settings.gtk_theme_name.has_prefix ("io.elementary")) {
-            gtk_settings.gtk_theme_name = "io.elementary.stylesheet.blueberry";
         }
     }
 }
