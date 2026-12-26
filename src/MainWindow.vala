@@ -220,7 +220,11 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
 
         close_request.connect (() => {
             save_window_state ();
-            ((Application)application).request_background.begin (() => destroy ());
+            // The portal library still uses the window after this returns, so it is destroyed in a later turn
+            ((Application)application).request_background.begin (() => Idle.add (() => {
+                destroy ();
+                return Source.REMOVE;
+            }));
 
             return Gdk.EVENT_STOP;
         });
