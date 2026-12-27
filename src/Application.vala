@@ -25,7 +25,7 @@ public class Mail.Application : Gtk.Application {
     private bool first_activation = true;
     // Granite knows which theme is chosen, but keeps it to itself
     private DBusProxy? portal_settings;
-    private bool stained_glass = false;
+    private string theme = "watson";
     private Gtk.CssProvider glass_provider;
 
     public Application () {
@@ -257,7 +257,7 @@ public class Mail.Application : Gtk.Application {
             }
         }
     }
-    // Watson or Stained Glass, now and when the person changes it. With no portal to ask, it is Watson.
+    // The theme, now and when the person changes it. With no portal to ask, it is Watson.
     private void follow_theme () {
         try {
             portal_settings = new DBusProxy.for_bus_sync (
@@ -268,28 +268,28 @@ public class Mail.Application : Gtk.Application {
                 if (signal_name == "SettingChanged"
                     && parameters.get_child_value (0).get_string () == THEME_NAMESPACE
                     && parameters.get_child_value (1).get_string () == "theme") {
-                    stained_glass = is_stained_glass (parameters.get_child_value (2).get_variant ());
+                    theme = theme_name (parameters.get_child_value (2).get_variant ());
                     update_stylesheet ();
                 }
             });
             var reply = portal_settings.call_sync (
                 "ReadOne", new Variant ("(ss)", THEME_NAMESPACE, "theme"), DBusCallFlags.NONE, -1
             );
-            stained_glass = is_stained_glass (reply.get_child_value (0).get_variant ());
+            theme = theme_name (reply.get_child_value (0).get_variant ());
         } catch (Error e) {
             debug ("No theme from the portal: %s", e.message);
         }
     }
 
-    private static bool is_stained_glass (Variant theme) {
-        return theme.is_of_type (VariantType.STRING) && theme.get_string () == "stained-glass";
+    private static string theme_name (Variant value) {
+        return value.is_of_type (VariantType.STRING) ? value.get_string () : "watson";
     }
 
     private void update_stylesheet () {
-        gtk_settings.gtk_theme_name = stylesheet_for (Granite.Settings.get_default ().accent_color, stained_glass);
+        gtk_settings.gtk_theme_name = stylesheet_for (Granite.Settings.get_default ().accent_color, theme);
 
         var display = Gdk.Display.get_default ();
-        if (stained_glass) {
+        if (theme == "stained-glass") {
             Gtk.StyleContext.add_provider_for_display (display, glass_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
         } else {
             Gtk.StyleContext.remove_provider_for_display (display, glass_provider);
@@ -297,7 +297,7 @@ public class Mail.Application : Gtk.Application {
     }
 
     // The elementary stylesheet whose accent is nearest to the person's
-    public static string stylesheet_for (Gdk.RGBA? accent, bool glass = false) {
+    public static string stylesheet_for (Gdk.RGBA? accent, string theme = "watson") {
         const string[] NAMES = { "blueberry", "strawberry", "orange", "banana", "lime", "mint",
                                  "grape", "bubblegum", "cocoa", "slate", "latte" };
         const uint32[] COLORS = { 0x3689e6, 0xed5353, 0xffa154, 0xf9c440, 0x68b723, 0x28bca3,
@@ -317,7 +317,9 @@ public class Mail.Application : Gtk.Application {
             }
         }
 
-        return "io.elementary.stylesheet." + NAMES[best] + (glass ? "-glass" : "");
+        // Each theme but Watson has its own stylesheet for every accent
+        var suffix = theme == "stained-glass" ? "-glass" : theme == "tokyo" ? "-tokyo" : "";
+        return "io.elementary.stylesheet." + NAMES[best] + suffix;
     }
 }
 

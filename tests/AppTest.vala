@@ -1984,8 +1984,10 @@ private void follows_the_accent_color () {
     mint.parse ("#28bca3");
     assert_cmpstr (Mail.Application.stylesheet_for (mint), CompareOperator.EQ, "io.elementary.stylesheet.mint");
     assert_cmpstr (Mail.Application.stylesheet_for (null), CompareOperator.EQ, "io.elementary.stylesheet.blueberry");
-    assert_cmpstr (Mail.Application.stylesheet_for (mint, true), CompareOperator.EQ,
+    assert_cmpstr (Mail.Application.stylesheet_for (mint, "stained-glass"), CompareOperator.EQ,
                    "io.elementary.stylesheet.mint-glass");
+    assert_cmpstr (Mail.Application.stylesheet_for (mint, "tokyo"), CompareOperator.EQ,
+                   "io.elementary.stylesheet.mint-tokyo");
 }
 
 private void announce_theme (DBusConnection connection, string theme) {
@@ -2007,8 +2009,10 @@ private void follows_the_theme () {
         settle (200);
         announce_theme (connection, "stained-glass");
         wait_for ("the glass stylesheet", () => Gtk.Settings.get_default ().gtk_theme_name.has_suffix ("-glass"));
+        announce_theme (connection, "tokyo");
+        wait_for ("Tokyo's stylesheet", () => Gtk.Settings.get_default ().gtk_theme_name.has_suffix ("-tokyo"));
         announce_theme (connection, "watson");
-        wait_for ("the plain stylesheet", () => !Gtk.Settings.get_default ().gtk_theme_name.has_suffix ("-glass"));
+        wait_for ("the plain stylesheet", () => !Gtk.Settings.get_default ().gtk_theme_name.has_suffix ("-tokyo"));
         Bus.unown_name (owner);
     } catch (Error e) {
         error (e.message);
