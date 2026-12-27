@@ -23,6 +23,7 @@ window.glass paned > .view.glass-pane:not(.ai-inbox):dir(rtl) {
 }
 
 /* The bar under the folders is part of their pane */
+window.glass .sidebar.glass-pane actionbar,
 window.glass .sidebar.glass-pane actionbar > revealer > box {
     background: none;
     box-shadow: none;
