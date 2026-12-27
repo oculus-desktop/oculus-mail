@@ -17,10 +17,15 @@ public class Mail.Application : Gtk.Application {
     public const string ACTION_MANAGE_SIGNATURES = "manage-signatures";
     public const string ACTION_OPEN_MESSAGES = "open-messages";
 
+    private const string THEME_NAMESPACE = "io.elementary.settings-daemon.interface";
+
     public static GLib.Settings settings;
     public static bool run_in_background;
     private Gtk.Settings gtk_settings;
     private bool first_activation = true;
+    // Granite knows which theme is chosen, but keeps it to itself
+    private DBusProxy? portal_settings;
+    private bool stained_glass = false;
 
     public Application () {
         Object (
@@ -103,6 +108,7 @@ public class Mail.Application : Gtk.Application {
         gtk_settings.gtk_icon_theme_name = "elementary";
 
         // Granite.init swaps the elementary stylesheet for an empty one, but Mail is styled by both
+        follow_theme ();
         update_stylesheet ();
         Granite.Settings.get_default ().notify["accent-color"].connect (update_stylesheet);
 
@@ -248,12 +254,40 @@ public class Mail.Application : Gtk.Application {
             }
         }
     }
+    // Watson or Stained Glass, now and when the person changes it. With no portal to ask, it is Watson.
+    private void follow_theme () {
+        try {
+            portal_settings = new DBusProxy.for_bus_sync (
+                BusType.SESSION, DBusProxyFlags.DO_NOT_LOAD_PROPERTIES, null,
+                "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings"
+            );
+            portal_settings.g_signal.connect ((sender, signal_name, parameters) => {
+                if (signal_name == "SettingChanged"
+                    && parameters.get_child_value (0).get_string () == THEME_NAMESPACE
+                    && parameters.get_child_value (1).get_string () == "theme") {
+                    stained_glass = is_stained_glass (parameters.get_child_value (2).get_variant ());
+                    update_stylesheet ();
+                }
+            });
+            var reply = portal_settings.call_sync (
+                "ReadOne", new Variant ("(ss)", THEME_NAMESPACE, "theme"), DBusCallFlags.NONE, -1
+            );
+            stained_glass = is_stained_glass (reply.get_child_value (0).get_variant ());
+        } catch (Error e) {
+            debug ("No theme from the portal: %s", e.message);
+        }
+    }
+
+    private static bool is_stained_glass (Variant theme) {
+        return theme.is_of_type (VariantType.STRING) && theme.get_string () == "stained-glass";
+    }
+
     private void update_stylesheet () {
-        gtk_settings.gtk_theme_name = stylesheet_for (Granite.Settings.get_default ().accent_color);
+        gtk_settings.gtk_theme_name = stylesheet_for (Granite.Settings.get_default ().accent_color, stained_glass);
     }
 
     // The elementary stylesheet whose accent is nearest to the person's
-    public static string stylesheet_for (Gdk.RGBA? accent) {
+    public static string stylesheet_for (Gdk.RGBA? accent, bool glass = false) {
         const string[] NAMES = { "blueberry", "strawberry", "orange", "banana", "lime", "mint",
                                  "grape", "bubblegum", "cocoa", "slate", "latte" };
         const uint32[] COLORS = { 0x3689e6, 0xed5353, 0xffa154, 0xf9c440, 0x68b723, 0x28bca3,
@@ -273,7 +307,7 @@ public class Mail.Application : Gtk.Application {
             }
         }
 
-        return "io.elementary.stylesheet." + NAMES[best];
+        return "io.elementary.stylesheet." + NAMES[best] + (glass ? "-glass" : "");
     }
 }
 
