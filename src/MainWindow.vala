@@ -50,6 +50,8 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
     public const string ACTION_MOVE = "move";
     public const string ACTION_MOVE_TO_TRASH = "trash";
     public const string ACTION_FULLSCREEN = "full-screen";
+    public const string ACTION_PREVIOUS_MESSAGE = "previous-message";
+    public const string ACTION_NEXT_MESSAGE = "next-message";
 
     public static Gee.MultiMap<string, string> action_accelerators = new Gee.HashMultiMap<string, string> ();
 
@@ -69,6 +71,8 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
         {ACTION_MOVE, action_move, "s" },
         {ACTION_MOVE_TO_TRASH, action_move },
         {ACTION_FULLSCREEN, on_fullscreen },
+        {ACTION_PREVIOUS_MESSAGE, on_previous_message },
+        {ACTION_NEXT_MESSAGE, on_next_message },
     };
 
     public MainWindow (Gtk.Application application) {
@@ -95,6 +99,8 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
         action_accelerators[ACTION_MOVE_TO_TRASH] = "Delete";
         action_accelerators[ACTION_MOVE_TO_TRASH] = "BackSpace";
         action_accelerators[ACTION_FULLSCREEN] = "F11";
+        action_accelerators[ACTION_PREVIOUS_MESSAGE] = "<Alt>Left";
+        action_accelerators[ACTION_NEXT_MESSAGE] = "<Alt>Right";
     }
 
     construct {
@@ -205,17 +211,24 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
             // Picking a folder gives up on a message still being found
             opening++;
             ai_view.opening = false;
+            stop_stepping ();
             show_mail ();
             conversation_list.open_folder.begin (folders);
         });
-        folders_list_view.ai_inbox_selected.connect (show_ai_inbox);
-        ai_view.open_message.connect ((message) => open_from_ai_inbox.begin (message));
+        folders_list_view.ai_inbox_selected.connect (() => {
+            stop_stepping ();
+            show_ai_inbox ();
+        });
+        ai_view.open_message.connect ((message) => open_messages (one (message)));
+        ai_view.open_todo.connect (open_messages);
+        stop_stepping ();
         settings.bind ("paned-start-position", ai_paned, "position", SettingsBindFlags.DEFAULT);
         // Seen on screen is what lets it update on battery: the window being minimized or behind a tab does not count
         notify["suspended"].connect (update_ai_visible);
         placeholder_stack.notify["visible-child"].connect (update_ai_visible);
 
         conversation_list.conversation_selected.connect (message_list.set_conversation);
+        conversation_list.conversation_selected.connect (on_conversation_selected);
         message_list.use_mail_tools (new AskMail (conversation_list));
         message_list.ask_opening.connect (keep_column_widths);
 
@@ -299,10 +312,100 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
     // Counts the messages asked for, so that only the last one is acted on
     private uint opening = 0;
 
+    // The messages being stepped through, when there are several, and which of them is shown
+    private GenericArray<AiInbox.MessageRef>? steps = null;
+    private uint step = 0;
+
+    private static GenericArray<AiInbox.MessageRef> one (AiInbox.MessageRef message) {
+        var messages = new GenericArray<AiInbox.MessageRef> ();
+        messages.add (message);
+        return messages;
+    }
+
+    // Shows the first of these, and offers the others when there are any
+    public void open_messages (GenericArray<AiInbox.MessageRef> messages) {
+        if (messages.length == 0) {
+            return;
+        }
+        steps = messages.length > 1 ? messages : null;
+        show_step (0);
+        open_message.begin (messages[0]);
+    }
+
+    private void show_step (uint index) {
+        step = index;
+        get_action (ACTION_PREVIOUS_MESSAGE).set_enabled (steps != null && step > 0);
+        get_action (ACTION_NEXT_MESSAGE).set_enabled (steps != null && step + 1 < steps.length);
+        ///TRANSLATORS: Which of several messages is shown, e.g. "1 of 3"
+        message_list.show_step (steps != null ? _("%u of %u").printf (step + 1, steps.length) : null);
+    }
+
+    private void on_previous_message () {
+        show_step (step - 1);
+        open_message.begin (steps[step]);
+    }
+
+    private void on_next_message () {
+        show_step (step + 1);
+        open_message.begin (steps[step]);
+    }
+
+    private void stop_stepping () {
+        steps = null;
+        show_step (0);
+    }
+
+    // Picking a conversation that holds none of the messages ends the stepping through them
+    private void on_conversation_selected (Camel.FolderThreadNode? node) {
+        if (node == null || steps == null) {
+            return;
+        }
+        foreach (var message in steps.data) {
+            if (holds (node, message.uid)) {
+                return;
+            }
+        }
+        stop_stepping ();
+    }
+
+    private static bool holds (Camel.FolderThreadNode node, string uid) {
+#if HAS_CAMEL_3_58
+        var info = (Camel.MessageInfo?) node.get_item ();
+        unowned Camel.FolderThreadNode? child = (Camel.FolderThreadNode?) node.get_child ();
+#else
+        unowned var info = node.message;
+        unowned Camel.FolderThreadNode? child = (Camel.FolderThreadNode?) node.child;
+#endif /* HAS_CAMEL_3_58 */
+        if (info != null && info.uid == uid) {
+            return true;
+        }
+        while (child != null) {
+            if (holds (child, uid)) {
+                return true;
+            }
+#if HAS_CAMEL_3_58
+            child = (Camel.FolderThreadNode?) child.get_next ();
+#else
+            child = (Camel.FolderThreadNode?) child.next;
+#endif /* HAS_CAMEL_3_58 */
+        }
+        return false;
+    }
+
     // The message is shown by itself as soon as it is found, and its folder is listed behind it
-    private async void open_from_ai_inbox (AiInbox.MessageRef message) {
+    private async void open_message (AiInbox.MessageRef message) {
         var asked = ++opening;
         ai_view.opening = true;
+        // A window just opened must not go back to its saved folder over this
+        folders_list_view.hold_saved_folder ();
+        if (!is_session_started) {
+            var handler = session_started.connect (() => Idle.add (open_message.callback));
+            yield;
+            disconnect (handler);
+            if (asked != opening) {
+                return;
+            }
+        }
         var found = yield AiInbox.Collector.locate (message);
         Mail.Backend.Account? account = null;
         foreach (var other in Mail.Backend.Session.get_default ().get_accounts ()) {
@@ -330,7 +433,7 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
             var listed = conversation_list.is_listed (account, found.folder);
             var shown = false;
             var done = false;
-            SourceFunc resume = open_from_ai_inbox.callback;
+            SourceFunc resume = open_message.callback;
             var waiting = false;
             conversation_list.show_message.begin (account, found.folder, found.uid, (obj, res) => {
                 shown = conversation_list.show_message.end (res);
@@ -355,6 +458,13 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
                 message_list.expand_message (found.uid);
                 return;
             }
+        }
+        // Opening the saved folder is a pick as far as the list knows, but the other messages are still wanted
+        var kept = steps;
+        folders_list_view.restore_saved_folder ();
+        if (kept != null) {
+            steps = kept;
+            show_step (step);
         }
         error_toast.title = _("That message has been moved or deleted");
         error_toast.send_notification ();

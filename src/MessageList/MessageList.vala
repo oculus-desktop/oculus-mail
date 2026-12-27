@@ -13,6 +13,14 @@ public class Mail.MessageList : Gtk.Box {
     private Gee.HashMap<string, MessageListItem> messages;
     private ListStore message_list;
     private Marble.AskPanel ask_panel;
+    private Gtk.Box step_box;
+    // Holds the header's room for step_box, which lies over it
+    private Gtk.Box step_room;
+    // The buttons on either side of the header's empty middle
+    private Gtk.Button forward_button;
+    private Gtk.MenuButton mark_button;
+    private Gtk.ToggleButton ask_toggle;
+    private Gtk.Label step_label;
 
     // Emitted before the Ask panel is shown, so the window can make room for it
     public signal void ask_opening ();
@@ -46,7 +54,7 @@ public class Mail.MessageList : Gtk.Box {
             _("Reply All")
         );
 
-        var forward_button = new Gtk.Button.from_icon_name ("mail-forward") {
+        forward_button = new Gtk.Button.from_icon_name ("mail-forward") {
             action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_FORWARD,
             action_target = ""
         };
@@ -61,7 +69,7 @@ public class Mail.MessageList : Gtk.Box {
         mark_menumodel.append (_("Star"), MainWindow.ACTION_PREFIX + MainWindow.ACTION_MARK_STAR);
         mark_menumodel.append (_("Unstar"), MainWindow.ACTION_PREFIX + MainWindow.ACTION_MARK_UNSTAR);
 
-        var mark_button = new Gtk.MenuButton () {
+        mark_button = new Gtk.MenuButton () {
             icon_name = "edit-mark",
             menu_model = mark_menumodel,
             tooltip_text = _("Mark Conversation")
@@ -94,9 +102,7 @@ public class Mail.MessageList : Gtk.Box {
         );
 
         // MainWindow hides the window's own title bar, so this one draws the end side's controls
-        headerbar = new Gtk.HeaderBar () {
-            title_widget = new Gtk.Label ("")
-        };
+        headerbar = new Gtk.HeaderBar ();
         Utils.follow_window_controls (headerbar, Gtk.PackType.END);
         headerbar.add_css_class (Granite.STYLE_CLASS_FLAT);
         headerbar.add_css_class ("beside-divider");
@@ -123,6 +129,49 @@ public class Mail.MessageList : Gtk.Box {
         headerbar.pack_end (archive_button);
         headerbar.pack_end (move_button);
         headerbar.pack_end (mark_button);
+
+        // Back and forward through several messages, as those of a notification, as in a browser
+        var previous_button = new Gtk.Button.from_icon_name ("go-previous-symbolic") {
+            action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_PREVIOUS_MESSAGE
+        };
+        previous_button.tooltip_markup = Granite.markup_accel_tooltip (
+            application_instance.get_accels_for_action (previous_button.action_name),
+            _("Previous message")
+        );
+        var next_button = new Gtk.Button.from_icon_name ("go-next-symbolic") {
+            action_name = MainWindow.ACTION_PREFIX + MainWindow.ACTION_NEXT_MESSAGE
+        };
+        next_button.tooltip_markup = Granite.markup_accel_tooltip (
+            application_instance.get_accels_for_action (next_button.action_name),
+            _("Next message")
+        );
+
+        previous_button.add_css_class (Granite.STYLE_CLASS_LARGE_ICONS);
+        next_button.add_css_class (Granite.STYLE_CLASS_LARGE_ICONS);
+
+        step_label = new Gtk.Label ("");
+        step_label.add_css_class (Granite.CssClass.DIM);
+        step_label.add_css_class ("numeric");
+
+        step_box = new Gtk.Box (HORIZONTAL, 3) {
+            halign = CENTER,
+            valign = CENTER,
+            visible = false
+        };
+        step_box.add_css_class ("step-box");
+        step_box.append (previous_button);
+        step_box.append (step_label);
+        step_box.append (next_button);
+
+        // A header centers its title on all of itself, which is off when one side has more buttons than the other. So
+        // step_box is laid over it, halfway between the buttons.
+        step_room = new Gtk.Box (HORIZONTAL, 0);
+        headerbar.title_widget = step_room;
+        var header_overlay = new Gtk.Overlay () {
+            child = headerbar
+        };
+        header_overlay.add_overlay (step_box);
+        header_overlay.get_child_position.connect (place_step_box);
 
         var placeholder = new Gtk.Label (_("No Message Selected"));
         placeholder.add_css_class ("title-2");
@@ -151,7 +200,7 @@ public class Mail.MessageList : Gtk.Box {
             hscrollbar_policy = NEVER
         };
 
-        var ask_toggle = new Gtk.ToggleButton () {
+        ask_toggle = new Gtk.ToggleButton () {
             icon_name = "ai-ask",
             tooltip_text = _("Ask about this conversation with a model that runs on this computer")
         };
@@ -202,9 +251,39 @@ public class Mail.MessageList : Gtk.Box {
         body_box.append (ask_revealer);
 
         orientation = VERTICAL;
-        append (headerbar);
+        append (header_overlay);
         body_box.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
         append (body_box);
+    }
+
+    // text says which of the messages being stepped through is shown, or is null when none are
+    public void show_step (string? text) {
+        step_label.label = text ?? "";
+        step_box.visible = text != null;
+
+        int width = 0;
+        if (text != null) {
+            step_box.measure (HORIZONTAL, -1, null, out width, null, null);
+        }
+        step_room.width_request = width;
+    }
+
+    private bool place_step_box (Gtk.Overlay overlay, Gtk.Widget widget, out Gdk.Rectangle area) {
+        area = {};
+        // Ask's button is the first on the end side, and is hidden while AI is off
+        Gtk.Widget end_button = ask_toggle.visible ? (Gtk.Widget) ask_toggle : mark_button;
+        Graphene.Rect start, end;
+        var has_start = forward_button.compute_bounds (overlay, out start);
+        var has_end = end_button.compute_bounds (overlay, out end);
+        if (!has_start || !has_end) {
+            return false;
+        }
+
+        int width;
+        widget.measure (HORIZONTAL, -1, null, out width, null, null);
+        var left = start.origin.x + start.size.width;
+        area = { (int) Math.roundf (left + (end.origin.x - left - width) / 2), 0, width, overlay.get_height () };
+        return true;
     }
 
     // Gives the panel the tools for the mail that is open. Called once the conversation list exists.

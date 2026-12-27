@@ -15,6 +15,7 @@ public class Mail.Application : Gtk.Application {
     public const string ACTION_ACCOUNT_SETTINGS = "account-settings";
     public const string ACTION_LOAD_IMAGES = "always-load-remote-images";
     public const string ACTION_MANAGE_SIGNATURES = "manage-signatures";
+    public const string ACTION_OPEN_MESSAGES = "open-messages";
 
     public static GLib.Settings settings;
     public static bool run_in_background;
@@ -47,13 +48,7 @@ public class Mail.Application : Gtk.Application {
 
         string[] argv = command_line.get_arguments ();
 
-        MainWindow? main_window = null;
-        foreach (unowned var window in get_windows ()) {
-            if (window is MainWindow) {
-                main_window = (MainWindow) window;
-                break;
-            }
-        }
+        var main_window = find_main_window ();
 
         // The only arguments we support are mailto: URLs passed in by the OS. See RFC 2368 for
         // details. We handle the most commonly used fields.
@@ -142,6 +137,25 @@ public class Mail.Application : Gtk.Application {
 
         var load_images_action = settings.create_action (ACTION_LOAD_IMAGES);
 
+        // What clicking a new-mail notification does
+        var open_messages_action = new SimpleAction (ACTION_OPEN_MESSAGES, new VariantType ("a(ssss)"));
+        open_messages_action.activate.connect ((target) => {
+            var messages = new GenericArray<AiInbox.MessageRef> ();
+            var iter = target.iterator ();
+            string account_uid, folder, uid, message_id;
+            while (iter.next ("(ssss)", out account_uid, out folder, out uid, out message_id)) {
+                messages.add (new AiInbox.MessageRef () {
+                    account_uid = account_uid,
+                    folder = folder,
+                    uid = uid,
+                    message_id = message_id
+                });
+            }
+            activate ();
+            find_main_window ().open_messages (messages);
+        });
+
+        add_action (open_messages_action);
         add_action (account_settings_action);
         add_action (load_images_action);
         add_action (manage_signatures_action);
@@ -162,14 +176,7 @@ public class Mail.Application : Gtk.Application {
             return;
         }
 
-        MainWindow? main_window = null;
-        foreach (unowned var window in get_windows ()) {
-            if (window is MainWindow) {
-                main_window = (MainWindow) window;
-                break;
-            }
-        }
-
+        var main_window = find_main_window ();
         if (main_window == null) {
             main_window = new MainWindow (this);
             add_window (main_window);
@@ -184,6 +191,15 @@ public class Mail.Application : Gtk.Application {
         }
 
         main_window.present ();
+    }
+
+    private MainWindow? find_main_window () {
+        foreach (unowned var window in get_windows ()) {
+            if (window is MainWindow) {
+                return (MainWindow) window;
+            }
+        }
+        return null;
     }
 
     public static async void open_online_accounts (Gtk.Window? parent) {

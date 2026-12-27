@@ -736,12 +736,13 @@ private void reading_and_marking () {
     assert_false (newest.expanded);
 }
 
-private void deliver (string subject, string sender) {
+// minute sets the order messages delivered together arrived in
+private void deliver (string subject, string sender, int minute = 0, int port = 0) {
     try {
-        var connection = new SocketClient ().connect_to_host ("127.0.0.1", (uint16) port_one);
+        var connection = new SocketClient ().connect_to_host ("127.0.0.1", (uint16) (port == 0 ? port_one : port));
         var input = new DataInputStream (connection.input_stream);
         input.read_line ();
-        var message = "From: %s\r\nTo: me@example.com\r\nSubject: %s\r\nDate: 20 Dec 2026 10:00:00 +0000\r\nMessage-ID: <%s@test>\r\n\r\nNew.\r\n".printf (sender, subject, Checksum.compute_for_string (ChecksumType.MD5, subject));
+        var message = "From: %s\r\nTo: me@example.com\r\nSubject: %s\r\nDate: 20 Dec 2026 10:%02d:00 +0000\r\nMessage-ID: <%s@test>\r\n\r\nNew.\r\n".printf (sender, subject, minute, Checksum.compute_for_string (ChecksumType.MD5, subject));
         connection.output_stream.write ("t1 APPEND INBOX {%d+}\r\n%s\r\nt2 LOGOUT\r\n".printf (message.length, message).data);
         connection.output_stream.flush ();
         input.read_line ();
@@ -1028,6 +1029,8 @@ private void ai_inbox () {
 }
 
 private GenericArray<string> notifications;
+private Gee.List<uint> replaced;
+private NotificationService notification_service;
 private Mail.InboxMonitor monitor;
 
 private void new_mail_arrives () {
@@ -1041,6 +1044,246 @@ private void new_mail_arrives () {
     wait_for ("the new message", () => subjects ().has_prefix ("Surprise party;"));
     assert_true (conversation ("Surprise party").unread);
     wait_for ("its notification", () => notifications.find_with_equal_func ("Eve to me@example.com / Surprise party", str_equal));
+}
+
+// ---- clicking a notification ----
+
+// What a click on the desktop's bubble, or on its entry in the panel, sends back
+private void click (string text) {
+    wait_for ("the notification " + text, () => sent (text) >= 0);
+    notification_service.action_invoked (sent (text) + 1, "default");
+}
+
+// The last notification saying this
+private int sent (string text) {
+    for (int i = notifications.length - 1; i >= 0; i--) {
+        if (notifications[i] == text) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+private void refresh_inbox (string account, string newest) {
+    open_folder (account, "Inbox", newest + ";");
+    act (Mail.MainWindow.ACTION_REFRESH);
+    // A refresh still under way would take what is delivered next one message at a time
+    settle (1500);
+}
+
+private bool showing (string subject) {
+    var item = (Mail.ConversationItemModel?) conversation_box ().selected_item;
+    if (item == null || item.subject != subject) {
+        return false;
+    }
+    var found = messages ();
+    return found.length == 1 && ((Mail.MessageListItem) found[0]).expanded
+        && ((Mail.MessageListItem) found[0]).message_info.subject == subject;
+}
+
+// What the header's back and forward arrows say between them, or "" when they are not there
+private string step_bar () {
+    var message_list = (Mail.MessageList) first (main_window (), typeof (Mail.MessageList));
+    var boxes = all (message_list, typeof (Gtk.Box));
+    for (int i = 0; i < boxes.length; i++) {
+        if (boxes[i].has_css_class ("step-box")) {
+            return boxes[i].visible ? ((Gtk.Label) first (boxes[i], typeof (Gtk.Label))).label : "";
+        }
+    }
+    assert_not_reached ();
+}
+
+private void opening_a_notification () {
+    open_folder ("me@example.com", "Inbox", "Quarterly report;");
+    deliver ("Open me", "Eve <eve@example.com>", 1);
+    act (Mail.MainWindow.ACTION_REFRESH);
+    wait_for ("its notification", () => sent ("Eve to me@example.com / Open me") >= 0);
+    open_folder ("me@example.com", "Plans", "Roadmap;");
+
+    click ("Eve to me@example.com / Open me");
+    wait_for ("the message", () => showing ("Open me"));
+    assert_cmpstr (source_list ().selected.name, EQ, "Inbox");
+    assert_cmpstr (step_bar (), EQ, "");
+    assert_false (enabled (Mail.MainWindow.ACTION_NEXT_MESSAGE));
+}
+
+private const string SEVERAL = "me@example.com / 3 new messages from 2 senders\nEve: Third\nBob: Second\nEve: First";
+
+private void deliver_several () {
+    refresh_inbox ("me@example.com", "Open me");
+    deliver ("First", "Eve <eve@example.com>", 2);
+    deliver ("Third", "Eve <eve@example.com>", 4);
+    deliver ("Second", "Bob <bob@example.com>", 3);
+    act (Mail.MainWindow.ACTION_REFRESH);
+    wait_for ("one notification for all", () => sent (SEVERAL) >= 0);
+}
+
+private void stepping_through_a_notification () {
+    deliver_several ();
+    open_folder ("me@example.com", "Plans", "Roadmap;");
+
+    click (SEVERAL);
+    wait_for ("the newest", () => showing ("Third"));
+    assert_cmpstr (step_bar (), EQ, "1 of 3");
+    assert_false (enabled (Mail.MainWindow.ACTION_PREVIOUS_MESSAGE));
+    act (Mail.MainWindow.ACTION_NEXT_MESSAGE);
+    wait_for ("the second", () => showing ("Second"));
+    assert_cmpstr (step_bar (), EQ, "2 of 3");
+    act (Mail.MainWindow.ACTION_NEXT_MESSAGE);
+    wait_for ("the oldest", () => showing ("First"));
+    assert_cmpstr (step_bar (), EQ, "3 of 3");
+    assert_false (enabled (Mail.MainWindow.ACTION_NEXT_MESSAGE));
+    act (Mail.MainWindow.ACTION_PREVIOUS_MESSAGE);
+    wait_for ("back to the second", () => showing ("Second"));
+
+    // Another folder ends it
+    open_folder ("me@example.com", "Plans", "Roadmap;");
+    assert_cmpstr (step_bar (), EQ, "");
+    assert_false (enabled (Mail.MainWindow.ACTION_PREVIOUS_MESSAGE));
+}
+
+private Mail.AiInbox.MessageRef ref_to (string subject) {
+    var message = new Mail.AiInbox.MessageRef ();
+    foreach (var account in Mail.Backend.Session.get_default ().get_accounts ()) {
+        if (account.service.display_name == "me@example.com") {
+            message.account_uid = account.service.uid;
+        }
+    }
+    message.folder = "INBOX";
+    var list = (Mail.ConversationList) first (main_window (), typeof (Mail.ConversationList));
+    message.uid = newest_of (list.open_folders ()[message.account_uid], subject);
+    assert_nonnull (message.uid);
+    return message;
+}
+
+// A to-do's messages are stepped through in the same way
+private void stepping_through_a_to_do () {
+    open_folder ("me@example.com", "Inbox", "First;");
+    var refs = new GenericArray<Mail.AiInbox.MessageRef> ();
+    refs.add (ref_to ("First"));
+    refs.add (ref_to ("Third"));
+    ai_view ().open_todo (refs);
+    wait_for ("the first of them", () => showing ("First"));
+    assert_cmpstr (step_bar (), EQ, "1 of 2");
+    act (Mail.MainWindow.ACTION_NEXT_MESSAGE);
+    wait_for ("the other", () => showing ("Third"));
+
+    // Picking a conversation that is not one of them ends it
+    open_conversation ("Open me");
+    assert_cmpstr (step_bar (), EQ, "");
+
+    // As does picking a folder
+    ai_view ().open_todo (refs);
+    wait_for ("the first again", () => showing ("First"));
+    open_folder ("me@example.com", "Plans", "Roadmap;");
+    assert_cmpstr (step_bar (), EQ, "");
+
+    // One message needs no stepping
+    refs.remove_index (1);
+    ai_view ().open_todo (refs);
+    wait_for ("the only one", () => showing ("First"));
+    assert_cmpstr (step_bar (), EQ, "");
+}
+
+private void close_window () {
+    app.activate_action ("quit", null);
+    wait_for ("the window to go", () => main_window () == null);
+}
+
+private const string WAITING = "Eve to me@example.com / While you were away";
+
+private void a_notification_with_the_window_closed () {
+    refresh_inbox ("me@example.com", "Third");
+    deliver ("While you were away", "Eve <eve@example.com>", 5);
+    act (Mail.MainWindow.ACTION_REFRESH);
+    wait_for ("its notification", () => sent (WAITING) >= 0);
+    // The new window would otherwise go back to this
+    open_folder ("me@example.com", "Plans", "Roadmap;");
+    close_window ();
+
+    click (WAITING);
+    wait_for ("a new window", () => main_window () != null);
+    wait_for ("the message", () => showing ("While you were away"));
+    // Nothing that loads later takes its place
+    settle (2000);
+    assert_true (showing ("While you were away"));
+    assert_cmpstr (source_list ().selected.name, EQ, "Inbox");
+}
+
+private void a_notification_of_a_message_that_has_gone () {
+    var gone = "Eve to me@example.com / Gone soon";
+    refresh_inbox ("me@example.com", "While you were away");
+    deliver ("Gone soon", "Eve <eve@example.com>", 6);
+    act (Mail.MainWindow.ACTION_REFRESH);
+    wait_for ("its notification", () => sent (gone) >= 0);
+    open_conversation ("Gone soon");
+    act (Mail.MainWindow.ACTION_MOVE_TO_TRASH);
+    wait_for ("the move to trash", () => toast_saying ("Message Deleted") != null);
+    open_folder ("me@example.com", "Plans", "Roadmap;");
+    close_window ();
+    // The move is made once its toast has gone
+    settle (7000);
+
+    click (gone);
+    wait_for ("it to say so", () => main_window () != null && toast_saying ("That message has been moved or deleted") != null, 40);
+    // With nothing to show, the window opens as it would have
+    wait_for ("the saved folder", () => "Roadmap;" in subjects ());
+}
+
+// Only the first lines are listed, and long subjects are cut
+private void a_notification_of_very_many () {
+    refresh_inbox ("me@example.com", "While you were away");
+    var long_subject = string.nfill (150, 'x');
+    deliver (long_subject, "Eve <eve@example.com>", 40);
+    for (int i = 0; i < 11; i++) {
+        deliver ("Number %d".printf (i), "Eve <eve@example.com>", 20 + i);
+    }
+    act (Mail.MainWindow.ACTION_REFRESH);
+    var expected = new StringBuilder ("Eve to me@example.com / 12 new messages\n");
+    expected.append (string.nfill (99, 'x')).append ("…");
+    for (int i = 10; i > 1; i--) {
+        expected.append ("\nNumber %d".printf (i));
+    }
+    expected.append ("\nand 2 more");
+    wait_for ("its notification", () => sent (expected.str) >= 0);
+}
+
+private int last_uid (string account) {
+    var list = (Mail.ConversationList) first (main_window (), typeof (Mail.ConversationList));
+    int last = 0;
+    foreach (var folder in list.open_folders ().values) {
+        // Held while it is read: the strings are the array's
+        var uids = folder.dup_uids ();
+        for (int i = 0; i < uids.length; i++) {
+            last = int.max (last, int.parse (uids[i]));
+        }
+    }
+    return last;
+}
+
+// Servers number each account's messages from the start
+private void the_same_number_in_two_accounts () {
+    refresh_inbox ("me@example.com", "Number 10");
+    deliver ("Ours", "Eve <eve@example.com>", 41);
+    act (Mail.MainWindow.ACTION_REFRESH);
+    wait_for ("its notification", () => sent ("Eve to me@example.com / Ours") >= 0);
+    var number = last_uid ("me@example.com");
+
+    refresh_inbox ("work@example.net", "Invoice 42");
+    var theirs = last_uid ("work@example.net");
+    assert_cmpint (theirs, LT, number);
+    for (int i = theirs + 1; i < number; i++) {
+        deliver ("Filler %d".printf (i), "Bob <bob@example.com>", 1, port_two);
+    }
+    deliver ("Theirs", "Bob <bob@example.com>", 50, port_two);
+    var before = notifications.length;
+    act (Mail.MainWindow.ACTION_REFRESH);
+    wait_for ("its notification", () => notifications.length > before);
+    assert_cmpint (last_uid ("work@example.net"), EQ, number);
+    // Neither took the other's place
+    for (uint i = before; i < notifications.length; i++) {
+        assert_cmpuint (replaced[(int) i], EQ, 0);
+    }
 }
 
 private bool images_blocked (Mail.MessageListItem message) {
@@ -1774,6 +2017,13 @@ private void add_scenarios () {
     Test.add_func ("/app/ai-inbox/finds-the-inbox", finds_the_inbox);
     Test.add_func ("/app/asking-does-not-wait", asking_does_not_wait);
     Test.add_func ("/app/ai-inbox", ai_inbox);
+    Test.add_func ("/app/notification/one", opening_a_notification);
+    Test.add_func ("/app/notification/several", stepping_through_a_notification);
+    Test.add_func ("/app/notification/to-do", stepping_through_a_to_do);
+    Test.add_func ("/app/notification/window-closed", a_notification_with_the_window_closed);
+    Test.add_func ("/app/notification/message-gone", a_notification_of_a_message_that_has_gone);
+    Test.add_func ("/app/notification/very-many", a_notification_of_very_many);
+    Test.add_func ("/app/notification/two-accounts", the_same_number_in_two_accounts);
     Test.add_func ("/app/restart-with-a-slow-server", restart_with_a_slow_server);
     Test.add_func ("/app/closing", closing_the_window);
 }
@@ -1781,19 +2031,25 @@ private void add_scenarios () {
 // Stands in for the desktop's notification service, keeping what it was asked to show
 [DBus (name = "org.freedesktop.Notifications")]
 private class NotificationService : Object {
+    [DBus (name = "ActionInvoked")]
+    public signal void action_invoked (uint id, string action);
+
     [DBus (name = "Notify")]
     public uint show (string app_name, uint replaces, string icon, string summary, string body, string[] actions,
                       HashTable<string, Variant> hints, int timeout) throws Error {
         notifications.add ("%s / %s".printf (summary, body));
+        replaced.add (replaces);
         return notifications.length;
     }
 }
 
 private void serve_notifications () {
     notifications = new GenericArray<string> ();
+    replaced = new Gee.ArrayList<uint> ();
+    notification_service = new NotificationService ();
     try {
         var connection = Bus.get_sync (BusType.SESSION);
-        connection.register_object ("/org/freedesktop/Notifications", new NotificationService ());
+        connection.register_object ("/org/freedesktop/Notifications", notification_service);
         Bus.own_name_on_connection (connection, "org.freedesktop.Notifications", BusNameOwnerFlags.NONE);
         settle (200);
     } catch (Error e) {

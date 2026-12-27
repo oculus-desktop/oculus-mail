@@ -13,6 +13,8 @@ public class Mail.AiInbox.View : Gtk.Box {
 
     // The person asked to see a message
     public signal void open_message (MessageRef message);
+    // All of a to-do's messages, the one it is about first
+    public signal void open_todo (GenericArray<MessageRef> messages);
 
     private Service service;
     private Gtk.Label updated_label;
@@ -476,9 +478,7 @@ public class Mail.AiInbox.View : Gtk.Box {
         }
         var view = new Gtk.Button.with_label (_("View"));
         view.clicked.connect (() => {
-            if (todo.refs.length > 0) {
-                open_message (todo.refs[0]);
-            }
+            open_todo (todo.refs);
         });
         actions.append (view);
 

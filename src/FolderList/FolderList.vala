@@ -19,6 +19,10 @@ public class Mail.FolderList : Gtk.Box {
     private Marble.SourceList source_list;
     public signal void ai_inbox_selected ();
     private bool highlighting = false;
+    // A folder asked to be marked before it was listed here, as in a window just opened
+    private string? wanted_account = null;
+    private string? wanted_folder = null;
+    private bool holding = false;
     private Mail.SessionItemModel session_source_item;
     private Gee.HashMap<string, AccountItemModel> account_items = new Gee.HashMap<string, AccountItemModel> ();
     private static GLib.Settings settings;
@@ -69,7 +73,7 @@ public class Mail.FolderList : Gtk.Box {
         restore_handler = gate.notify["available"].connect (() => {
             string uid, name;
             settings.get ("selected-folder", "(ss)", out uid, out name);
-            if (gate.available && uid == "AI" && source_list.selected == null) {
+            if (gate.available && uid == "AI" && source_list.selected == null && !holding) {
                 source_list.selected = ai_item;
             }
         });
@@ -114,6 +118,9 @@ public class Mail.FolderList : Gtk.Box {
             if (item == null || highlighting) {
                 return;
             }
+
+            holding = false;
+            wanted_account = null;
 
             if (item == ai_item) {
                 ai_inbox_selected ();
@@ -174,6 +181,38 @@ public class Mail.FolderList : Gtk.Box {
         highlighting = true;
         source_list.selected = item;
         highlighting = false;
+        wanted_account = item == null ? account_uid : null;
+        wanted_folder = full_name;
+    }
+
+    // Until a folder is marked or picked, or restore_saved_folder () is called, the saved folder is not opened
+    public void hold_saved_folder () {
+        holding = true;
+    }
+
+    // For when what was to be shown instead is not there after all
+    public void restore_saved_folder () {
+        holding = false;
+        wanted_account = null;
+        foreach (var account_item in account_items.values) {
+            restore (account_item);
+        }
+    }
+
+    private void restore (AccountItemModel account_item) {
+        // Not over a folder the person has picked since
+        if (holding || source_list.selected != null) {
+            return;
+        }
+
+        string selected_folder_uid, selected_folder_name;
+        settings.get ("selected-folder", "(ss)", out selected_folder_uid, out selected_folder_name);
+
+        if (account_item.account.service.uid == selected_folder_uid) {
+            select_saved_folder (account_item, selected_folder_name);
+        } else if (selected_folder_uid == "GROUPED") {
+            select_saved_folder (session_source_item, selected_folder_name);
+        }
     }
 
     private FolderItemModel? find_folder_item (Variant target) {
@@ -191,19 +230,10 @@ public class Mail.FolderList : Gtk.Box {
         source_list.root.add (account_item);
         // Once from what is saved, and again when the server has answered
         account_item.loaded.connect (() => {
-            // Not over a folder the person has picked since
-            if (source_list.selected != null) {
-                return;
+            if (wanted_account == account.service.uid) {
+                highlight (wanted_account, wanted_folder);
             }
-
-            string selected_folder_uid, selected_folder_name;
-            settings.get ("selected-folder", "(ss)", out selected_folder_uid, out selected_folder_name);
-
-            if (account.service.uid == selected_folder_uid) {
-                select_saved_folder (account_item, selected_folder_name);
-            } else if (selected_folder_uid == "GROUPED") {
-                select_saved_folder (session_source_item, selected_folder_name);
-            }
+            restore (account_item);
         });
         // In a later turn: in a window opened again the accounts are already there, and nothing is listening for a
         // selected folder until this list has been built

@@ -18,6 +18,10 @@
 */
 
 public class Mail.InboxMonitor : GLib.Object {
+    // Lines in a notification, characters of a subject in one, and messages that can be stepped through from it
+    private const int MAX_DESCRIBED = 10;
+    private const int MAX_SUBJECT = 100;
+    private const int MAX_OPENED = 50;
 
     private NetworkMonitor network_monitor;
     private Mail.Backend.Session session;
@@ -136,57 +140,104 @@ public class Mail.InboxMonitor : GLib.Object {
         unowned var added_uids = changes.get_added_uids ();
         if (added_uids != null) {
             var sender_names = new GenericSet<string> (str_hash, str_equal);
-            var unseen_message_infos = new SList<Camel.MessageInfo> ();
+            var unseen_message_infos = new GenericArray<Camel.MessageInfo> ();
 
             added_uids.foreach ((added_uid) => {
                 var message_info = inbox_folder.get_message_info (added_uid);
 
                 // Moved or deleted again before this was told of it
                 if (message_info != null && !(Camel.MessageFlags.SEEN in message_info.flags)) {
-                    unowned string? sender_address;
-                    unowned string? sender_name;
-
-                    var camel_address = new Camel.InternetAddress ();
-                    camel_address.unformat (message_info.from);
-                    camel_address.get (0, out sender_name, out sender_address);
-
-                    if (sender_name == null) {
-                        sender_name = sender_address;
-                    }
-
-                    sender_names.add (sender_name ?? _("Unknown sender"));
-                    unseen_message_infos.append (message_info);
+                    sender_names.add (sender_of (message_info));
+                    unseen_message_infos.add (message_info);
                 }
             });
 
-            var unseen_message_infos_length = unseen_message_infos.length ();
-            if (unseen_message_infos_length == 1) {
-                var unseen_message_info = unseen_message_infos.nth_data (0);
-
-                var notification = new GLib.Notification (_("%s to %s").printf (sender_names.iterator ().next_value (), inbox_folder.parent_store.display_name));
-                notification.set_body (unseen_message_info.subject);
-                GLib.Application.get_default ().send_notification (unseen_message_info.uid, notification);
-            } else if (unseen_message_infos_length > 1) {
-                GLib.Notification notification;
-
-                ///TRANSLATORS: The %s represents the number of new messages translated in your language, e.g. "2 new messages"
-                string messages_count = ngettext ("%u new message", "%u new messages", unseen_message_infos_length).printf (unseen_message_infos_length);
-
-                if (sender_names.length == 1) {
-                    var sender_name = sender_names.iterator ().next_value ();
-
-                    notification = new GLib.Notification (_("%s to %s").printf (sender_name, inbox_folder.parent_store.display_name));
-                    notification.set_body (messages_count);
-                } else {
-                    notification = new GLib.Notification (inbox_folder.parent_store.display_name);
-
-                    ///TRANSLATORS: The first %s represents the number of new messages translated in your language, e.g. "2 new messages"
-                    ///The next %s represents the number of senders
-                    notification.set_body (ngettext ("%s from %u sender", "%s from %u senders", sender_names.length).printf (messages_count, sender_names.length));
-                }
-
-                GLib.Application.get_default ().send_notification (unseen_message_infos.nth_data (0).uid, notification);
+            if (unseen_message_infos.length > 0) {
+                notify_new_mail (account, inbox_folder, unseen_message_infos, sender_names.length);
             }
         }
+    }
+
+    // Clicking it opens the newest of these messages, from which the others are stepped through
+    private void notify_new_mail (Mail.Backend.Account account, Camel.Folder inbox_folder,
+                                  GenericArray<Camel.MessageInfo> messages, uint sender_count) {
+        messages.sort_with_data ((a, b) => {
+            var first = received (a);
+            var second = received (b);
+            return first > second ? -1 : (first < second ? 1 : 0);
+        });
+
+        var account_name = inbox_folder.parent_store.display_name;
+        var sender = sender_of (messages[0]);
+        var notification = new GLib.Notification (sender_count == 1 ? _("%s to %s").printf (sender, account_name) : account_name);
+
+        if (messages.length == 1) {
+            notification.set_body (messages[0].subject);
+        } else {
+            notification.set_body (describe (messages, sender_count));
+        }
+
+        var target = new VariantBuilder (new VariantType ("a(ssss)"));
+        for (int i = 0; i < messages.length && i < MAX_OPENED; i++) {
+            target.add ("(ssss)", account.service.uid, inbox_folder.full_name, messages[i].uid,
+                        messages[i].message_id.to_string ());
+        }
+        notification.set_default_action_and_target_value (Application.ACTION_PREFIX + Application.ACTION_OPEN_MESSAGES,
+                                                          target.end ());
+
+        // Each account numbers its messages from the start, so the number alone would replace another's notification
+        GLib.Application.get_default ().send_notification ("%s/%s".printf (account.service.uid, messages[0].uid), notification);
+    }
+
+    // What each message is, for the person and for the summary of waiting notifications
+    private static string describe (GenericArray<Camel.MessageInfo> messages, uint sender_count) {
+        ///TRANSLATORS: The %u is the number of new messages, e.g. "2 new messages"
+        var count = ngettext ("%u new message", "%u new messages", messages.length).printf (messages.length);
+
+        var body = new StringBuilder ();
+        if (sender_count == 1) {
+            body.append (count);
+        } else {
+            ///TRANSLATORS: The %s is the number of new messages, e.g. "2 new messages", the %u the number of senders
+            body.append (ngettext ("%s from %u sender", "%s from %u senders", sender_count).printf (count, sender_count));
+        }
+
+        for (int i = 0; i < messages.length && i < MAX_DESCRIBED; i++) {
+            var subject = (messages[i].subject ?? "").replace ("\n", " ").strip ();
+            if (subject == "") {
+                subject = _("(No Subject)");
+            } else if (subject.char_count () > MAX_SUBJECT) {
+                subject = subject.substring (0, subject.index_of_nth_char (MAX_SUBJECT - 1)) + "…";
+            }
+
+            body.append_c ('\n');
+            if (sender_count > 1) {
+                body.append (sender_of (messages[i])).append (": ");
+            }
+            body.append (subject);
+        }
+
+        if (messages.length > MAX_DESCRIBED) {
+            var more = messages.length - MAX_DESCRIBED;
+            body.append_c ('\n');
+            body.append (ngettext ("and %u more", "and %u more", more).printf (more));
+        }
+
+        return body.str;
+    }
+
+    private static int64 received (Camel.MessageInfo message) {
+        return message.date_received != 0 ? message.date_received : message.date_sent;
+    }
+
+    private static string sender_of (Camel.MessageInfo message) {
+        unowned string? sender_address;
+        unowned string? sender_name;
+
+        var camel_address = new Camel.InternetAddress ();
+        camel_address.unformat (message.from);
+        camel_address.get (0, out sender_name, out sender_address);
+
+        return sender_name ?? sender_address ?? _("Unknown sender");
     }
 }
