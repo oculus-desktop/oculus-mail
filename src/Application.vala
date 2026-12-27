@@ -17,15 +17,10 @@ public class Mail.Application : Gtk.Application {
     public const string ACTION_MANAGE_SIGNATURES = "manage-signatures";
     public const string ACTION_OPEN_MESSAGES = "open-messages";
 
-    private const string THEME_NAMESPACE = "io.elementary.settings-daemon.interface";
-
     public static GLib.Settings settings;
     public static bool run_in_background;
     private Gtk.Settings gtk_settings;
     private bool first_activation = true;
-    // Granite knows which theme is chosen, but keeps it to itself
-    private DBusProxy? portal_settings;
-    private string theme = "watson";
     private Gtk.CssProvider glass_provider;
     private Gtk.CssProvider solid_provider;
 
@@ -109,14 +104,15 @@ public class Mail.Application : Gtk.Application {
         gtk_settings = Gtk.Settings.get_default ();
         gtk_settings.gtk_icon_theme_name = "elementary";
 
-        // Granite.init swaps the elementary stylesheet for an empty one, but Mail is styled by both
         glass_provider = new Gtk.CssProvider ();
         glass_provider.load_from_resource ("/com/oculusdesktop/mail/Glass.css");
         solid_provider = new Gtk.CssProvider ();
         solid_provider.load_from_resource ("/com/oculusdesktop/mail/Solid.css");
-        follow_theme ();
+        // Granite.init may have put an empty stylesheet in place. Hand the choice back to the system, whose elementary
+        // stylesheet has the person's accent colour and theme, and draws the selections and badges Mail needs.
+        gtk_settings.reset_property ("gtk-theme-name");
+        gtk_settings.notify["gtk-theme-name"].connect (update_stylesheet);
         update_stylesheet ();
-        Granite.Settings.get_default ().notify["accent-color"].connect (update_stylesheet);
 
         var css_provider = new Gtk.CssProvider ();
         css_provider.load_from_resource ("/com/oculusdesktop/mail/Application.css");
@@ -260,70 +256,14 @@ public class Mail.Application : Gtk.Application {
             }
         }
     }
-    // The theme, now and when the person changes it. With no portal to ask, it is Watson.
-    private void follow_theme () {
-        try {
-            portal_settings = new DBusProxy.for_bus_sync (
-                BusType.SESSION, DBusProxyFlags.DO_NOT_LOAD_PROPERTIES, null,
-                "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings"
-            );
-            portal_settings.g_signal.connect ((sender, signal_name, parameters) => {
-                if (signal_name == "SettingChanged"
-                    && parameters.get_child_value (0).get_string () == THEME_NAMESPACE
-                    && parameters.get_child_value (1).get_string () == "theme") {
-                    theme = theme_name (parameters.get_child_value (2).get_variant ());
-                    update_stylesheet ();
-                }
-            });
-            var reply = portal_settings.call_sync (
-                "ReadOne", new Variant ("(ss)", THEME_NAMESPACE, "theme"), DBusCallFlags.NONE, -1
-            );
-            theme = theme_name (reply.get_child_value (0).get_variant ());
-        } catch (Error e) {
-            debug ("No theme from the portal: %s", e.message);
-        }
-    }
-
-    private static string theme_name (Variant value) {
-        return value.is_of_type (VariantType.STRING) ? value.get_string () : "watson";
-    }
-
+    // Mail's own additions for the look: one set for glass, one for the solid themes
     private void update_stylesheet () {
-        gtk_settings.gtk_theme_name = stylesheet_for (Granite.Settings.get_default ().accent_color, theme);
-
-        // Mail's own additions for the look: one set for glass, one for the solid themes
         var display = Gdk.Display.get_default ();
-        var glass = theme == "stained-glass";
+        var glass = gtk_settings.gtk_theme_name.has_suffix ("-glass");
         Gtk.StyleContext.remove_provider_for_display (display, glass ? solid_provider : glass_provider);
         Gtk.StyleContext.add_provider_for_display (
             display, glass ? glass_provider : solid_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
         );
-    }
-
-    // The elementary stylesheet whose accent is nearest to the person's
-    public static string stylesheet_for (Gdk.RGBA? accent, string theme = "watson") {
-        const string[] NAMES = { "blueberry", "strawberry", "orange", "banana", "lime", "mint",
-                                 "grape", "bubblegum", "cocoa", "slate", "latte" };
-        const uint32[] COLORS = { 0x3689e6, 0xed5353, 0xffa154, 0xf9c440, 0x68b723, 0x28bca3,
-                                  0xa56de2, 0xde3e80, 0x8a715e, 0x667885, 0xe7c591 };
-        int best = 0;
-        double best_distance = double.MAX;
-
-        for (int i = 0; accent != null && i < NAMES.length; i++) {
-            double red = accent.red * 255 - ((COLORS[i] >> 16) & 0xff);
-            double green = accent.green * 255 - ((COLORS[i] >> 8) & 0xff);
-            double blue = accent.blue * 255 - (COLORS[i] & 0xff);
-            double distance = red * red + green * green + blue * blue;
-
-            if (distance < best_distance) {
-                best_distance = distance;
-                best = i;
-            }
-        }
-
-        // Each theme but Watson has its own stylesheet for every accent
-        var suffix = theme == "stained-glass" ? "-glass" : theme == "tokyo" ? "-tokyo" : "";
-        return "io.elementary.stylesheet." + NAMES[best] + suffix;
     }
 }
 

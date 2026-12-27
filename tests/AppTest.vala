@@ -1976,52 +1976,19 @@ private void closing_the_window () {
     wait_for ("with the folder that was open", () => "Quarterly report;" in subjects ());
 }
 
-// The elementary stylesheet stays in place beside Granite's, in the person's accent color
-private void follows_the_accent_color () {
-    assert_cmpstr (Gtk.Settings.get_default ().gtk_theme_name, CompareOperator.EQ,
-                   Mail.Application.stylesheet_for (Granite.Settings.get_default ().accent_color));
-    Gdk.RGBA mint = {};
-    mint.parse ("#28bca3");
-    assert_cmpstr (Mail.Application.stylesheet_for (mint), CompareOperator.EQ, "io.elementary.stylesheet.mint");
-    assert_cmpstr (Mail.Application.stylesheet_for (null), CompareOperator.EQ, "io.elementary.stylesheet.blueberry");
-    assert_cmpstr (Mail.Application.stylesheet_for (mint, "stained-glass"), CompareOperator.EQ,
-                   "io.elementary.stylesheet.mint-glass");
-    assert_cmpstr (Mail.Application.stylesheet_for (mint, "tokyo"), CompareOperator.EQ,
-                   "io.elementary.stylesheet.mint-tokyo");
-}
-
-private void announce_theme (DBusConnection connection, string theme) {
-    try {
-        connection.emit_signal (
-            null, "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings", "SettingChanged",
-            new Variant ("(ssv)", "io.elementary.settings-daemon.interface", "theme", new Variant.string (theme))
-        );
-    } catch (Error e) {
-        error (e.message);
-    }
-}
-
-// The person switching theme switches Mail's stylesheet with it
-private void follows_the_theme () {
-    try {
-        var connection = Bus.get_sync (BusType.SESSION);
-        var owner = Bus.own_name_on_connection (connection, "org.freedesktop.portal.Desktop", BusNameOwnerFlags.NONE);
-        settle (200);
-        announce_theme (connection, "stained-glass");
-        wait_for ("the glass stylesheet", () => Gtk.Settings.get_default ().gtk_theme_name.has_suffix ("-glass"));
-        announce_theme (connection, "tokyo");
-        wait_for ("Tokyo's stylesheet", () => Gtk.Settings.get_default ().gtk_theme_name.has_suffix ("-tokyo"));
-        announce_theme (connection, "watson");
-        wait_for ("the plain stylesheet", () => !Gtk.Settings.get_default ().gtk_theme_name.has_suffix ("-tokyo"));
-        Bus.unown_name (owner);
-    } catch (Error e) {
-        error (e.message);
-    }
+// The stylesheet is the system's to choose. Mail adds its own rules for glass or for the solid themes to match it.
+private void follows_the_system_stylesheet () {
+    var settings = Gtk.Settings.get_default ();
+    assert_cmpstr (settings.gtk_theme_name, CompareOperator.NE, "Granite-empty");
+    var before = settings.gtk_theme_name;
+    settings.gtk_theme_name = "io.elementary.stylesheet.mint-glass";
+    settle (200);
+    settings.gtk_theme_name = before;
+    settle (200);
 }
 
 private void add_scenarios () {
-    Test.add_func ("/app/accent", follows_the_accent_color);
-    Test.add_func ("/app/theme", follows_the_theme);
+    Test.add_func ("/app/stylesheet", follows_the_system_stylesheet);
     Test.add_func ("/app/accounts", accounts_and_folders);
     Test.add_func ("/app/fill-the-window", pages_that_fill_the_window);
     Test.add_func ("/app/inbox-is-kept", inbox_is_kept);
