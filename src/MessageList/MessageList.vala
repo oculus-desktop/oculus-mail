@@ -251,6 +251,7 @@ public class Mail.MessageList : Gtk.Box {
         body_box.append (ask_revealer);
 
         orientation = VERTICAL;
+        Marble.Flat.page (this);
         append (header_overlay);
         body_box.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
         append (body_box);

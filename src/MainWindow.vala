@@ -189,9 +189,6 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
 
         child = placeholder_stack;
 
-        // Stained Glass lets the window be see-through; each pane paints what is under its header bar
-        add_css_class ("glass");
-
         // Each pane has its own header bar, so the window itself draws none
         titlebar = new Gtk.Grid () {
             visible = false

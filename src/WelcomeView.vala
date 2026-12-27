@@ -87,6 +87,7 @@ public class Mail.WelcomeView : Gtk.Box {
         };
 
         append (window_handle);
+        Marble.Flat.page (this);
 
         welcome_button.clicked.connect (() => {
             Mail.Application.open_online_accounts.begin ((Gtk.Window) get_root ());

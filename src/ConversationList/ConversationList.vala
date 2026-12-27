@@ -63,6 +63,7 @@ public class Mail.ConversationList : Gtk.Box {
         width_request = 204; // the narrowest the GTK 3 search bar let this pane get
         orientation = VERTICAL;
         add_css_class (Granite.STYLE_CLASS_VIEW);
+        Marble.Flat.page (this);
 
         conversations = new Gee.HashMap<string, ConversationItemModel> ();
         folders = new Gee.HashMap<string, Camel.Folder> ();

@@ -102,7 +102,7 @@ public class Mail.FolderList : Gtk.Box {
 
         orientation = VERTICAL;
         width_request = 100;
-        add_css_class (Granite.STYLE_CLASS_SIDEBAR);
+        Marble.Flat.sidebar (this);
         append (header_bar);
         append (source_list);
         append (action_bar);

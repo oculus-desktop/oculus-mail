@@ -48,6 +48,7 @@ public class Mail.AiInbox.View : Gtk.Box {
         vexpand = true;
         add_css_class (Granite.STYLE_CLASS_VIEW);
         add_css_class ("ai-inbox");
+        Marble.Flat.page (this);
 
         updated_label = new Gtk.Label ("");
         updated_label.add_css_class (Granite.CssClass.DIM);
