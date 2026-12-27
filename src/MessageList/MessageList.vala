@@ -103,7 +103,7 @@ public class Mail.MessageList : Gtk.Box {
 
         // MainWindow hides the window's own title bar, so this one draws the end side's controls
         headerbar = new Gtk.HeaderBar ();
-        Utils.follow_window_controls (headerbar, Gtk.PackType.END);
+        Marble.follow_window_controls (null, headerbar);
         headerbar.add_css_class (Granite.STYLE_CLASS_FLAT);
         headerbar.add_css_class ("beside-divider");
 

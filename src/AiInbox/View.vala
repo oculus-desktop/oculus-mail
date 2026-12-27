@@ -77,7 +77,7 @@ public class Mail.AiInbox.View : Gtk.Box {
         header_bar = new Gtk.HeaderBar () {
             title_widget = new Gtk.Label (_("AI Inbox")) { css_classes = { "title" } }
         };
-        Utils.follow_window_controls (header_bar, Gtk.PackType.END);
+        Marble.follow_window_controls (null, header_bar);
         header_bar.add_css_class (Granite.STYLE_CLASS_FLAT);
         header_bar.add_css_class ("beside-divider");
         header_bar.pack_end (menu_button);
