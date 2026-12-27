@@ -141,7 +141,8 @@ public class Mail.InboxMonitor : GLib.Object {
             added_uids.foreach ((added_uid) => {
                 var message_info = inbox_folder.get_message_info (added_uid);
 
-                if (!(Camel.MessageFlags.SEEN in message_info.flags)) {
+                // Moved or deleted again before this was told of it
+                if (message_info != null && !(Camel.MessageFlags.SEEN in message_info.flags)) {
                     unowned string? sender_address;
                     unowned string? sender_name;
 
@@ -153,7 +154,7 @@ public class Mail.InboxMonitor : GLib.Object {
                         sender_name = sender_address;
                     }
 
-                    sender_names.add (sender_name);
+                    sender_names.add (sender_name ?? _("Unknown sender"));
                     unseen_message_infos.append (message_info);
                 }
             });
