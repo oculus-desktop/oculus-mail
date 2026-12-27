@@ -233,3 +233,19 @@ list.ai-topic-messages row:hover {
 headerbar.beside-divider {
     background-image: linear-gradient(to right, @bg_color 8px, transparent 8px);
 }
+
+/* Where a header meets a divider its corner is square: a rounded one leaves a notch at the top of the line. The
+   window's own corners, on the far sides, stay round. */
+.conversation-list-header {
+    border-radius: 0;
+}
+
+.sidebar.glass-pane headerbar:dir(ltr),
+headerbar.beside-divider:dir(rtl) {
+    border-top-right-radius: 0;
+}
+
+.sidebar.glass-pane headerbar:dir(rtl),
+headerbar.beside-divider:dir(ltr) {
+    border-top-left-radius: 0;
+}

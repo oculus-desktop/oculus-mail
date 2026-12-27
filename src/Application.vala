@@ -27,6 +27,7 @@ public class Mail.Application : Gtk.Application {
     private DBusProxy? portal_settings;
     private string theme = "watson";
     private Gtk.CssProvider glass_provider;
+    private Gtk.CssProvider solid_provider;
 
     public Application () {
         Object (
@@ -111,6 +112,8 @@ public class Mail.Application : Gtk.Application {
         // Granite.init swaps the elementary stylesheet for an empty one, but Mail is styled by both
         glass_provider = new Gtk.CssProvider ();
         glass_provider.load_from_resource ("/com/oculusdesktop/mail/Glass.css");
+        solid_provider = new Gtk.CssProvider ();
+        solid_provider.load_from_resource ("/com/oculusdesktop/mail/Solid.css");
         follow_theme ();
         update_stylesheet ();
         Granite.Settings.get_default ().notify["accent-color"].connect (update_stylesheet);
@@ -288,12 +291,13 @@ public class Mail.Application : Gtk.Application {
     private void update_stylesheet () {
         gtk_settings.gtk_theme_name = stylesheet_for (Granite.Settings.get_default ().accent_color, theme);
 
+        // Mail's own additions for the look: one set for glass, one for the solid themes
         var display = Gdk.Display.get_default ();
-        if (theme == "stained-glass") {
-            Gtk.StyleContext.add_provider_for_display (display, glass_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
-        } else {
-            Gtk.StyleContext.remove_provider_for_display (display, glass_provider);
-        }
+        var glass = theme == "stained-glass";
+        Gtk.StyleContext.remove_provider_for_display (display, glass ? solid_provider : glass_provider);
+        Gtk.StyleContext.add_provider_for_display (
+            display, glass ? glass_provider : solid_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
+        );
     }
 
     // The elementary stylesheet whose accent is nearest to the person's

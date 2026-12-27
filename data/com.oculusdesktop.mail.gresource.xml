@@ -3,6 +3,7 @@
   <gresource prefix="/com/oculusdesktop/mail">
     <file compressed="true">Application.css</file>
     <file compressed="true">Glass.css</file>
+    <file compressed="true">Solid.css</file>
     <file alias="blank-editor-template.html" compressed="true">blank-editor-template.html</file>
     <file alias="blank-message-template.html" compressed="true">blank-message-template.html</file>
   </gresource>

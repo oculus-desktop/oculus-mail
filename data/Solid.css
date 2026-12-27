@@ -1,0 +1,5 @@
+/* Under the solid themes. The list and the AI Inbox are views, and stay the color of one now that they are pages too,
+   whose color would otherwise win. Stained Glass paints them itself. */
+.view.glass-pane {
+    background-color: @base_color;
+}
