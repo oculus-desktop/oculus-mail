@@ -1,0 +1,29 @@
+/* Only under Stained Glass, where the panes are see-through: what Mail itself paints over or between them */
+
+/* The patch that hides the divider under a header would be a solid stub on the glass */
+window.glass headerbar.beside-divider {
+    background-image: none;
+}
+
+/* A divider's own pixel would show the desktop unblurred, so the pane after it covers it */
+window.glass paned > separator {
+    background: none;
+    border: none;
+    margin-right: -1px;
+    min-width: 1px;
+}
+
+/* The line between the conversations and the message, as faint as the one beside the folders */
+window.glass paned > .view.glass-pane:not(.ai-inbox):dir(ltr) {
+    border-right: 1px solid alpha(@borders, 0.4);
+}
+
+window.glass paned > .view.glass-pane:not(.ai-inbox):dir(rtl) {
+    border-left: 1px solid alpha(@borders, 0.4);
+}
+
+/* The bar under the folders is part of their pane */
+window.glass .sidebar.glass-pane actionbar > revealer > box {
+    background: none;
+    box-shadow: none;
+}

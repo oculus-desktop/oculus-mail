@@ -26,6 +26,7 @@ public class Mail.Application : Gtk.Application {
     // Granite knows which theme is chosen, but keeps it to itself
     private DBusProxy? portal_settings;
     private bool stained_glass = false;
+    private Gtk.CssProvider glass_provider;
 
     public Application () {
         Object (
@@ -108,6 +109,8 @@ public class Mail.Application : Gtk.Application {
         gtk_settings.gtk_icon_theme_name = "elementary";
 
         // Granite.init swaps the elementary stylesheet for an empty one, but Mail is styled by both
+        glass_provider = new Gtk.CssProvider ();
+        glass_provider.load_from_resource ("/com/oculusdesktop/mail/Glass.css");
         follow_theme ();
         update_stylesheet ();
         Granite.Settings.get_default ().notify["accent-color"].connect (update_stylesheet);
@@ -284,6 +287,13 @@ public class Mail.Application : Gtk.Application {
 
     private void update_stylesheet () {
         gtk_settings.gtk_theme_name = stylesheet_for (Granite.Settings.get_default ().accent_color, stained_glass);
+
+        var display = Gdk.Display.get_default ();
+        if (stained_glass) {
+            Gtk.StyleContext.add_provider_for_display (display, glass_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+        } else {
+            Gtk.StyleContext.remove_provider_for_display (display, glass_provider);
+        }
     }
 
     // The elementary stylesheet whose accent is nearest to the person's
