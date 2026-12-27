@@ -57,6 +57,9 @@ modules:
   # Evolution Data Server, folks, Granite and Marble come from the Oculus Platform and SDK
   - name: mail
     buildsystem: meson
+    post-install:
+      # Camel's IMAP provider with bulk fetching takes the place of the Platform's, linked above
+      - ln -sf /app/lib*/com.oculusdesktop.mail/camel-providers/libcamelimapx.so /app/lib64/evolution-data-server/camel-providers/
     sources:
       - type: dir
         path: .
@@ -64,3 +67,15 @@ modules:
           - .flatpak-builder
           - build
           - build-flatpak
+      # What the Meson wrap would fetch and patch: the build has no network. See subprojects/evolution-data-server.wrap
+      - type: git
+        url: https://gitlab.gnome.org/GNOME/evolution-data-server.git
+        tag: 3.62.2
+        commit: 427e0fdbd4f78c791cedb9cf83ab6fe5ec6a973c
+        dest: subprojects/evolution-data-server
+      - type: patch
+        path: subprojects/packagefiles/camel-imapx-bulk-fetch.patch
+        dest: subprojects/evolution-data-server
+      - type: dir
+        path: subprojects/packagefiles/camel-imapx
+        dest: subprojects/evolution-data-server

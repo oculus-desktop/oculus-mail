@@ -310,9 +310,7 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
         web_view.load_finished.connect (on_load_finished);
 
 
-        var loading_spinner = new Gtk.Spinner () {
-            spinning = true
-        };
+        var loading_spinner = new Adw.Spinner ();
         loading_label = new Gtk.Label (_("Loading message from the server…"));
         loading_box = new Gtk.Box (HORIZONTAL, 6) {
             halign = CENTER,
@@ -533,8 +531,16 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
     private async void get_message () {
         var folder = message_info.summary.folder;
         Camel.MimeMessage? message = null;
-        // Only said when the message is not on this computer yet
-        loading_box.visible = folder.get_message_cached (message_info.uid) == null;
+        loading_box.get_first_child ().visible = true;
+        loading_label.label = _("Loading message from the server…");
+        // Only said when it takes a moment, as when the message is not on this computer yet. Camel is not asked whether it
+        // is: that waits for anyone fetching the message, and the window would stop meanwhile
+        uint waiting = 0;
+        waiting = Timeout.add (150, () => {
+            waiting = 0;
+            loading_box.visible = true;
+            return Source.REMOVE;
+        });
         try {
             message = yield folder.get_message (message_info.uid, GLib.Priority.DEFAULT, loading_cancellable);
             loading_box.visible = false;
@@ -545,6 +551,9 @@ public class Mail.MessageListItem : Gtk.ListBoxRow {
             loading_box.visible = true;
             // Opening it again tries again
             message_loaded = false;
+        }
+        if (waiting != 0) {
+            Source.remove (waiting);
         }
 
         var flags = (Camel.FolderFlags)folder.get_flags ();

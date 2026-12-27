@@ -21,3 +21,7 @@ pkgconfig(webkitgtk-web-process-extension-6.0)
 # The app test runs these, and skips without them
 python3
 evolution-data-server
+# Camel's IMAP provider, built from Evolution Data Server's source (subprojects/)
+git-core
+gperf
+pkgconfig(libical-glib)

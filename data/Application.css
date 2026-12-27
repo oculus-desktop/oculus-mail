@@ -219,3 +219,17 @@ headerbar entry.search > image:first-child {
 .ai-inbox .ai-topic menubutton arrow {
     -gtk-icon-source: -gtk-icontheme("pan-down-symbolic");
 }
+
+/* A list that selects nothing gets no hover look of its own */
+list.ai-topic-messages row {
+    border-radius: 6px;
+}
+
+list.ai-topic-messages row:hover {
+    background-color: alpha(currentColor, 0.1);
+}
+
+/* A pane divider lies over the first 8px of the pane after it, where a flat header otherwise shows darker */
+headerbar.beside-divider {
+    background-image: linear-gradient(to right, @bg_color 8px, transparent 8px);
+}

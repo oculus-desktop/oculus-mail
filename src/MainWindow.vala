@@ -299,7 +299,7 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
     // Counts the messages asked for, so that only the last one is acted on
     private uint opening = 0;
 
-    // The AI Inbox stays on screen while the folder is listed, so that no empty list is shown meanwhile
+    // The message is shown by itself as soon as it is found, and its folder is listed behind it
     private async void open_from_ai_inbox (AiInbox.MessageRef message) {
         var asked = ++opening;
         ai_view.opening = true;
@@ -311,20 +311,50 @@ public class Mail.MainWindow : Gtk.ApplicationWindow {
             }
         }
 
-        var shown = false;
+        Camel.Folder? folder = null;
         if (found != null && account != null && asked == opening) {
-            shown = yield conversation_list.show_message (account, found.folder, found.uid);
+            try {
+                folder = yield ((Camel.Store) account.service).get_folder (found.folder, 0, Priority.DEFAULT, null);
+            } catch (Error e) {
+                debug ("Could not open the folder: %s", e.message);
+            }
         }
         if (asked != opening) {
             return;
         }
         ai_view.opening = false;
-
         show_mail ();
-        if (shown) {
+
+        if (folder != null) {
             folders_list_view.highlight (found.account_uid, found.folder);
-            message_list.expand_message (found.uid);
-            return;
+            var listed = conversation_list.is_listed (account, found.folder);
+            var shown = false;
+            var done = false;
+            SourceFunc resume = open_from_ai_inbox.callback;
+            var waiting = false;
+            conversation_list.show_message.begin (account, found.folder, found.uid, (obj, res) => {
+                shown = conversation_list.show_message.end (res);
+                done = true;
+                if (waiting) {
+                    Idle.add ((owned) resume);
+                }
+            });
+            // Listing has begun, and emptied the message pane
+            if (!done && !listed) {
+                message_list.show_alone (folder, found.uid);
+                message_list.expand_message (found.uid);
+            }
+            if (!done) {
+                waiting = true;
+                yield;
+            }
+            if (asked != opening) {
+                return;
+            }
+            if (shown) {
+                message_list.expand_message (found.uid);
+                return;
+            }
         }
         error_toast.title = _("That message has been moved or deleted");
         error_toast.send_notification ();

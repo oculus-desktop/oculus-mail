@@ -837,7 +837,7 @@ public class Mail.ConversationList : Gtk.Box {
     }
 
     // Whether this folder alone is what is listed, with no search over it
-    private bool is_listed (Backend.Account account, string folder_full_name) {
+    public bool is_listed (Backend.Account account, string folder_full_name) {
         if (folder_info_per_account == null || folder_info_per_account.size != 1 || loading > 0 || search_entry.text.strip () != ""
             || !folder_info_per_account.has_key (account)) {
             return false;
@@ -886,6 +886,10 @@ public class Mail.ConversationList : Gtk.Box {
                     threads.clear ();
 
                     list_store.remove_all ();
+                    // A list that was already empty says nothing when emptied, and would stay blank
+                    if (loading > 0) {
+                        update_placeholder ();
+                    }
 
                     cancellable = new GLib.Cancellable ();
 

@@ -242,7 +242,7 @@ public class Mail.AiInbox.Collector : Object, Reader {
             var expected = false;
             for (int i = (int) pending.length - 1; i >= 0; i--) {
                 var folder = inboxes[pending[i].account_uid];
-                if (folder == null || Downloader.is_saved (folder, pending[i].uid)) {
+                if (folder == null || downloader.has (folder, pending[i])) {
                     pending.remove_index (i);
                 } else {
                     expected = expected || downloader.working (pending[i].account_uid);
@@ -268,6 +268,11 @@ public class Mail.AiInbox.Collector : Object, Reader {
     public async string? read (MessageRef message, Cancellable? cancellable = null) throws Error {
         var folder = inboxes[message.account_uid];
         if (folder == null) {
+            return null;
+        }
+        // Still on its way: asking Camel for it would wait for the server
+        if (!downloader.has (folder, message)) {
+            message.missing = true;
             return null;
         }
         try {

@@ -99,6 +99,7 @@ public class Mail.MessageList : Gtk.Box {
         };
         Utils.follow_window_controls (headerbar, Gtk.PackType.END);
         headerbar.add_css_class (Granite.STYLE_CLASS_FLAT);
+        headerbar.add_css_class ("beside-divider");
 
         // A menu button's popover is its child, so only the button inside it gets large icons
         foreach (var button in new Gtk.Widget[] {
@@ -245,6 +246,13 @@ public class Mail.MessageList : Gtk.Box {
     }
 
     public void set_conversation (Camel.FolderThreadNode? node) {
+        // The message that is already shown by itself is all of this conversation: drawing it again would blank it
+        if (shown_alone != null && node != null && is_only (node, shown_alone)) {
+            shown_alone = null;
+            return;
+        }
+        shown_alone = null;
+
         /*
          * Prevent the user from interacting with the message thread while it
          * is being reloaded. can_reply will be set to true after loading the
@@ -311,6 +319,37 @@ public class Mail.MessageList : Gtk.Box {
 #endif /* HAS_CAMEL_3_58 */
             compose.begin (Composer.Type.DRAFT, "");
         }
+    }
+
+    // The uid of a message that show_alone () put up
+    private string? shown_alone = null;
+
+    private bool is_only (Camel.FolderThreadNode node, string uid) {
+#if HAS_CAMEL_3_58
+        return node.get_child () == null && ((Camel.MessageInfo?) node.get_item ()).uid == uid && messages.has_key (uid);
+#else
+        return node.child == null && node.message.uid == uid && messages.has_key (uid);
+#endif /* HAS_CAMEL_3_58 */
+    }
+
+    // Shows a message by itself, for when its folder has still to be listed: a large one takes seconds.
+    // Not as a Camel.FolderThread of one, which reads the whole folder's index first
+    public void show_alone (Camel.Folder folder, string uid) {
+        var info = folder.get_message_info (uid);
+        if (info == null) {
+            return;
+        }
+        set_conversation (null);
+        can_move_thread (true);
+        folder_popover.set_store (folder.parent_store);
+
+        var item = new MessageListItem (info);
+        messages.set (uid, item);
+        message_list.insert_sorted (item, message_sort_function);
+        item.expanded = true;
+        can_reply (item.loaded);
+        item.notify["loaded"].connect (on_last_item_loaded);
+        shown_alone = uid;
     }
 
     // Opens one message of the conversation that is shown

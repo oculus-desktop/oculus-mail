@@ -2,7 +2,7 @@ project(
     'com.oculusdesktop.mail',
     'vala', 'c',
     version: '27.0',
-    meson_version: '>=0.58.0'
+    meson_version: '>= 0.63.0'
 )
 
 gnome = import('gnome')
@@ -153,6 +153,18 @@ test('program',
     depends: test_schemas
 )
 
+# Camel's IMAP provider with bulk fetching (subprojects/evolution-data-server.wrap), and for the app test a folder of
+# providers that has it in place of the system's
+imapx = subproject('evolution-data-server').get_variable('imapx_provider')
+imapx_urls = meson.project_source_root() / 'subprojects/evolution-data-server/src/camel/providers/imapx/libcamelimapx.urls'
+camel_providers = custom_target('camel-providers',
+    output: 'camel-providers',
+    command: [find_program('tests/camel-providers.sh'),
+              dependency('camel-1.2').get_variable('camel_providerdir'), imapx.full_path(), imapx_urls, '@OUTPUT@'],
+    depends: imapx,
+    build_by_default: true
+)
+
 # The whole program against a private session bus, a real source registry and a fake IMAP server on 127.0.0.1
 test('app',
     executable('app-test',
@@ -169,9 +181,10 @@ test('app',
         'GSETTINGS_BACKEND=memory',
         'GSETTINGS_SCHEMA_DIR=' + meson.current_build_dir(),
         'MAIL_TEST_DATA=' + meson.current_source_dir() / 'tests',
-        'WEBKIT_EXTENSION_PATH=' + meson.current_build_dir() / 'webkit-extension'
+        'WEBKIT_EXTENSION_PATH=' + meson.current_build_dir() / 'webkit-extension',
+        'EDS_CAMEL_PROVIDER_DIR=' + meson.current_build_dir() / 'camel-providers'
     ],
-    depends: [test_schemas, webkit_extension],
+    depends: [test_schemas, webkit_extension, camel_providers],
     is_parallel: false,
     timeout: 300
 )

@@ -140,6 +140,10 @@ class Handler(socketserver.StreamRequestHandler):
                     time.sleep(float(slow.read()))
             except FileNotFoundError:
                 pass
+            # A test writes a number of seconds into this file to make every message body that late, and the log
+            # then says how many were being asked for at once
+            if command == "UID FETCH" and "BODY" in args.upper() and "HEADER" not in args.upper():
+                self.server.hold_body()
             try:
                 if command == "LOGOUT":
                     self.send("* BYE")
@@ -361,6 +365,21 @@ class Handler(socketserver.StreamRequestHandler):
 
 class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
+    waiting = 0
+
+    def hold_body(self):
+        try:
+            with open(self.log.name + ".bodies", encoding="utf-8") as delay:
+                seconds = float(delay.read())
+        except FileNotFoundError:
+            return
+        with self.log_lock:
+            self.waiting += 1
+            self.log.write("# %d message bodies at once\n" % self.waiting)
+            self.log.flush()
+        time.sleep(seconds)
+        with self.log_lock:
+            self.waiting -= 1
     allow_reuse_address = True
 
 

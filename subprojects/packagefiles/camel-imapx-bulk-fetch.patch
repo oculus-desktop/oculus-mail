@@ -1,0 +1,359 @@
+diff --git a/src/camel/providers/imapx/camel-imapx-conn-manager.c b/src/camel/providers/imapx/camel-imapx-conn-manager.c
+index 44a26b0..7bc4884 100644
+--- a/src/camel/providers/imapx/camel-imapx-conn-manager.c
++++ b/src/camel/providers/imapx/camel-imapx-conn-manager.c
+@@ -1088,13 +1088,15 @@ imapx_conn_manager_should_wait_for (CamelIMAPXConnManager *conn_man,
+ 	g_return_val_if_fail (CAMEL_IS_IMAPX_CONN_MANAGER (conn_man), FALSE);
+ 	g_return_val_if_fail (queued_job != NULL, FALSE);
+ 
+-	if (camel_imapx_job_get_kind (new_job) == CAMEL_IMAPX_JOB_GET_MESSAGE)
++	if (camel_imapx_job_get_kind (new_job) == CAMEL_IMAPX_JOB_GET_MESSAGE ||
++	    camel_imapx_job_get_kind (new_job) == CAMEL_IMAPX_JOB_GET_MESSAGES)
+ 		return FALSE;
+ 
+ 	job_kind = camel_imapx_job_get_kind (queued_job);
+ 
+ 	/* List jobs with high priority. */
+ 	return job_kind == CAMEL_IMAPX_JOB_GET_MESSAGE ||
++	       job_kind == CAMEL_IMAPX_JOB_GET_MESSAGES ||
+ 	       job_kind == CAMEL_IMAPX_JOB_COPY_MESSAGE ||
+ 	       job_kind == CAMEL_IMAPX_JOB_MOVE_MESSAGE ||
+ 	       job_kind == CAMEL_IMAPX_JOB_EXPUNGE;
+@@ -2191,6 +2193,88 @@ camel_imapx_conn_manager_get_message_sync (CamelIMAPXConnManager *conn_man,
+ 	return result;
+ }
+ 
++struct GetMessagesJobData {
++	CamelDataCache *message_cache;
++	GPtrArray *message_uids;
++	gint saved;
++};
++
++static void
++get_messages_job_data_free (gpointer ptr)
++{
++	struct GetMessagesJobData *job_data = ptr;
++
++	if (job_data) {
++		g_clear_object (&job_data->message_cache);
++		g_ptr_array_unref (job_data->message_uids);
++		g_slice_free (struct GetMessagesJobData, job_data);
++	}
++}
++
++static gboolean
++imapx_conn_manager_get_messages_run_sync (CamelIMAPXJob *job,
++					  CamelIMAPXServer *server,
++					  GCancellable *cancellable,
++					  GError **error)
++{
++	struct GetMessagesJobData *job_data;
++	GError *local_error = NULL;
++
++	job_data = camel_imapx_job_get_user_data (job);
++	g_return_val_if_fail (job_data != NULL, FALSE);
++
++	job_data->saved = camel_imapx_server_get_messages_sync (
++		server, camel_imapx_job_get_mailbox (job), job_data->message_cache, job_data->message_uids,
++		cancellable, &local_error);
++
++	camel_imapx_job_set_result (job, job_data->saved >= 0, NULL, local_error, NULL);
++
++	if (local_error)
++		g_propagate_error (error, local_error);
++
++	return job_data->saved >= 0;
++}
++
++static gboolean
++imapx_conn_manager_get_messages_matches (CamelIMAPXJob *job,
++					 CamelIMAPXJob *other_job)
++{
++	/* No two batches are the same request */
++	return FALSE;
++}
++
++gint
++camel_imapx_conn_manager_get_messages_sync (CamelIMAPXConnManager *conn_man,
++					    CamelIMAPXMailbox *mailbox,
++					    CamelDataCache *message_cache,
++					    GPtrArray *message_uids,
++					    GCancellable *cancellable,
++					    GError **error)
++{
++	CamelIMAPXJob *job;
++	struct GetMessagesJobData *job_data;
++	gint saved;
++
++	g_return_val_if_fail (CAMEL_IS_IMAPX_CONN_MANAGER (conn_man), -1);
++
++	job = camel_imapx_job_new (CAMEL_IMAPX_JOB_GET_MESSAGES, mailbox,
++		imapx_conn_manager_get_messages_run_sync,
++		imapx_conn_manager_get_messages_matches,
++		NULL);
++
++	job_data = g_slice_new0 (struct GetMessagesJobData);
++	job_data->message_cache = g_object_ref (message_cache);
++	job_data->message_uids = g_ptr_array_ref (message_uids);
++
++	camel_imapx_job_set_user_data (job, job_data, get_messages_job_data_free);
++
++	saved = camel_imapx_conn_manager_run_job_sync (conn_man, job, NULL, cancellable, error) ? job_data->saved : -1;
++
++	camel_imapx_job_unref (job);
++
++	return saved;
++}
++
+ struct CopyMessageJobData {
+ 	CamelIMAPXMailbox *destination;
+ 	GPtrArray *uids;
+diff --git a/src/camel/providers/imapx/camel-imapx-conn-manager.h b/src/camel/providers/imapx/camel-imapx-conn-manager.h
+index 5eab1b6..9db0975 100644
+--- a/src/camel/providers/imapx/camel-imapx-conn-manager.h
++++ b/src/camel/providers/imapx/camel-imapx-conn-manager.h
+@@ -109,6 +109,13 @@ CamelStream *	camel_imapx_conn_manager_get_message_sync
+ 						 const gchar *message_uid,
+ 						 GCancellable *cancellable,
+ 						 GError **error);
++gint		camel_imapx_conn_manager_get_messages_sync
++						(CamelIMAPXConnManager *conn_man,
++						 CamelIMAPXMailbox *mailbox,
++						 CamelDataCache *message_cache,
++						 GPtrArray *message_uids,
++						 GCancellable *cancellable,
++						 GError **error);
+ gboolean	camel_imapx_conn_manager_copy_message_sync
+ 						(CamelIMAPXConnManager *conn_man,
+ 						 CamelIMAPXMailbox *mailbox,
+diff --git a/src/camel/providers/imapx/camel-imapx-folder.c b/src/camel/providers/imapx/camel-imapx-folder.c
+index 5e4ce03..751d4c1 100644
+--- a/src/camel/providers/imapx/camel-imapx-folder.c
++++ b/src/camel/providers/imapx/camel-imapx-folder.c
+@@ -1163,6 +1163,47 @@ imapx_rename (CamelFolder *folder,
+ 		imapx_store->summary, folder_name, camel_folder_get_folder_summary (folder));
+ }
+ 
++/* The "fetch-messages" signal: saves the messages named, with one command. Camel's public interface has no call for
++ * this, so an application emits it. Returns how many were saved, or -1. Blocks, as get_message_sync does. */
++static gint
++imapx_folder_fetch_messages (CamelIMAPXFolder *imapx_folder,
++			     const gchar * const *uids,
++			     GCancellable *cancellable)
++{
++	CamelFolder *folder = CAMEL_FOLDER (imapx_folder);
++	CamelIMAPXConnManager *conn_man;
++	CamelIMAPXMailbox *mailbox;
++	GPtrArray *message_uids;
++	CamelStore *store;
++	GError *local_error = NULL;
++	gint saved, ii;
++
++	store = camel_folder_get_parent_store (folder);
++	conn_man = camel_imapx_store_get_conn_manager (CAMEL_IMAPX_STORE (store));
++
++	mailbox = camel_imapx_folder_list_mailbox (imapx_folder, cancellable, &local_error);
++	if (mailbox == NULL) {
++		g_debug ("Could not fetch messages: %s", local_error ? local_error->message : "no mailbox");
++		g_clear_error (&local_error);
++		return -1;
++	}
++
++	message_uids = g_ptr_array_new_with_free_func (g_free);
++	for (ii = 0; uids && uids[ii]; ii++)
++		g_ptr_array_add (message_uids, g_strdup (uids[ii]));
++
++	saved = camel_imapx_conn_manager_get_messages_sync (
++		conn_man, mailbox, imapx_folder->cache, message_uids, cancellable, &local_error);
++	if (local_error)
++		g_debug ("Could not fetch messages: %s", local_error->message);
++
++	g_clear_error (&local_error);
++	g_ptr_array_unref (message_uids);
++	g_object_unref (mailbox);
++
++	return saved;
++}
++
+ static void
+ camel_imapx_folder_class_init (CamelIMAPXFolderClass *class)
+ {
+@@ -1185,6 +1226,11 @@ camel_imapx_folder_class_init (CamelIMAPXFolderClass *class)
+ 	folder_class->expunge_sync = imapx_expunge_sync;
+ 	folder_class->get_message_cached = imapx_get_message_cached;
+ 	folder_class->get_message_sync = imapx_get_message_sync;
++
++	g_signal_new_class_handler (
++		"fetch-messages", G_TYPE_FROM_CLASS (class), G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
++		G_CALLBACK (imapx_folder_fetch_messages), NULL, NULL, NULL,
++		G_TYPE_INT, 2, G_TYPE_STRV, G_TYPE_CANCELLABLE);
+ 	folder_class->get_quota_info_sync = imapx_get_quota_info_sync;
+ 	folder_class->purge_message_cache_sync = imapx_purge_message_cache_sync;
+ 	folder_class->refresh_info_sync = imapx_refresh_info_sync;
+diff --git a/src/camel/providers/imapx/camel-imapx-job.c b/src/camel/providers/imapx/camel-imapx-job.c
+index 2602c80..608f0a4 100644
+--- a/src/camel/providers/imapx/camel-imapx-job.c
++++ b/src/camel/providers/imapx/camel-imapx-job.c
+@@ -41,6 +41,8 @@ camel_imapx_job_get_kind_name (guint32 job_kind)
+ 		return "NOTIFY";
+ 	case CAMEL_IMAPX_JOB_GET_MESSAGE:
+ 		return "GET_MESSAGE";
++	case CAMEL_IMAPX_JOB_GET_MESSAGES:
++		return "GET_MESSAGES";
+ 	case CAMEL_IMAPX_JOB_SYNC_MESSAGE:
+ 		return "SYNC_MESSAGE";
+ 	case CAMEL_IMAPX_JOB_APPEND_MESSAGE:
+diff --git a/src/camel/providers/imapx/camel-imapx-job.h b/src/camel/providers/imapx/camel-imapx-job.h
+index 9496847..1bbeadf 100644
+--- a/src/camel/providers/imapx/camel-imapx-job.h
++++ b/src/camel/providers/imapx/camel-imapx-job.h
+@@ -47,6 +47,7 @@ typedef enum {
+ 	CAMEL_IMAPX_JOB_UPDATE_QUOTA_INFO,
+ 	CAMEL_IMAPX_JOB_UID_SEARCH,
+ 	CAMEL_IMAPX_JOB_ESEARCH,
++	CAMEL_IMAPX_JOB_GET_MESSAGES,
+ 	CAMEL_IMAPX_JOB_LAST
+ } CamelIMAPXJobKind;
+ 
+diff --git a/src/camel/providers/imapx/camel-imapx-server.c b/src/camel/providers/imapx/camel-imapx-server.c
+index f1c3c4a..79ae1ad 100644
+--- a/src/camel/providers/imapx/camel-imapx-server.c
++++ b/src/camel/providers/imapx/camel-imapx-server.c
+@@ -306,6 +306,8 @@ struct _CamelIMAPXServerPrivate {
+ 
+ 	/* operation data */
+ 	GIOStream *get_message_stream;
++	/* The messages asked for in one command: gchar *uid ~> GBytes, NULL until it arrives */
++	GHashTable *bulk_bodies;
+ 
+ 	CamelIMAPXMailbox *fetch_changes_mailbox; /* not referenced */
+ 	CamelFolder *fetch_changes_folder; /* not referenced */
+@@ -1149,7 +1151,11 @@ imapx_untagged_fetch (CamelIMAPXServer *is,
+ 		finfo->body = NULL;
+ 	}
+ 
+-	if ((finfo->got & (FETCH_BODY | FETCH_UID)) == (FETCH_BODY | FETCH_UID)) {
++	if ((finfo->got & (FETCH_BODY | FETCH_UID)) == (FETCH_BODY | FETCH_UID) && is->priv->bulk_bodies) {
++		/* Kept until the command ends: a cache entry is locked while it is written */
++		if (finfo->body && g_hash_table_contains (is->priv->bulk_bodies, finfo->uid))
++			g_hash_table_insert (is->priv->bulk_bodies, g_strdup (finfo->uid), g_bytes_ref (finfo->body));
++	} else if ((finfo->got & (FETCH_BODY | FETCH_UID)) == (FETCH_BODY | FETCH_UID)) {
+ 		GOutputStream *output_stream;
+ 		gconstpointer body_data;
+ 		gsize body_size;
+@@ -4705,6 +4711,97 @@ camel_imapx_server_get_message_sync (CamelIMAPXServer *is,
+ 	return result_stream;
+ }
+ 
++/* Saves several messages with one command, for servers that make every command wait. Those already saved are
++ * left alone. Returns how many were saved, or -1. */
++gint
++camel_imapx_server_get_messages_sync (CamelIMAPXServer *is,
++				      CamelIMAPXMailbox *mailbox,
++				      CamelDataCache *message_cache,
++				      GPtrArray *message_uids,
++				      GCancellable *cancellable,
++				      GError **error)
++{
++	CamelIMAPXCommand *ic;
++	GHashTable *bodies;
++	GHashTableIter iter;
++	gpointer key, value;
++	GString *set;
++	gboolean success;
++	gint saved = 0;
++	guint ii;
++
++	g_return_val_if_fail (CAMEL_IS_IMAPX_SERVER (is), -1);
++	g_return_val_if_fail (CAMEL_IS_IMAPX_MAILBOX (mailbox), -1);
++	g_return_val_if_fail (CAMEL_IS_DATA_CACHE (message_cache), -1);
++	g_return_val_if_fail (message_uids != NULL, -1);
++
++	if (!camel_imapx_server_ensure_selected_sync (is, mailbox, cancellable, error))
++		return -1;
++
++	bodies = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, (GDestroyNotify) g_bytes_unref);
++	set = g_string_new ("");
++
++	for (ii = 0; ii < message_uids->len; ii++) {
++		const gchar *uid = g_ptr_array_index (message_uids, ii);
++		GIOStream *cached;
++
++		/* A server's UID is a number; nothing else goes into the command */
++		if (!*uid || uid[strspn (uid, "0123456789")] != '\0' || g_hash_table_contains (bodies, uid))
++			continue;
++
++		cached = camel_data_cache_get (message_cache, "cur", uid, NULL);
++		if (cached) {
++			g_object_unref (cached);
++			continue;
++		}
++
++		g_hash_table_insert (bodies, g_strdup (uid), NULL);
++		g_string_append_printf (set, "%s%s", set->len ? "," : "", uid);
++	}
++
++	if (set->len) {
++		is->priv->bulk_bodies = bodies;
++		ic = camel_imapx_command_new (is, CAMEL_IMAPX_JOB_GET_MESSAGES, "UID FETCH %t (BODY.PEEK[])", set->str);
++		success = camel_imapx_server_process_command_sync (is, ic, _("Error fetching message"), cancellable, error);
++		camel_imapx_command_unref (ic);
++		is->priv->bulk_bodies = NULL;
++
++		/* What arrived is whole, even when the command then failed */
++		g_hash_table_iter_init (&iter, bodies);
++		while (g_hash_table_iter_next (&iter, &key, &value)) {
++			GIOStream *stream;
++			gconstpointer data;
++			gsize size = 0;
++
++			if (!value)
++				continue;
++
++			data = g_bytes_get_data (value, &size);
++			stream = size ? camel_data_cache_add_atomic (message_cache, "cur", key, NULL) : NULL;
++			if (!stream)
++				continue;
++
++			if (g_output_stream_write_all (g_io_stream_get_output_stream (stream), data, size, NULL, NULL, NULL)) {
++				stream = camel_data_cache_commit_atomic (message_cache, stream, NULL);
++				if (stream) {
++					g_object_unref (stream);
++					saved++;
++				}
++			} else {
++				camel_data_cache_discard_atomic (message_cache, stream);
++			}
++		}
++
++		if (!success)
++			saved = -1;
++	}
++
++	g_string_free (set, TRUE);
++	g_hash_table_destroy (bodies);
++
++	return saved;
++}
++
+ gboolean
+ camel_imapx_server_sync_message_sync (CamelIMAPXServer *is,
+ 				      CamelIMAPXMailbox *mailbox,
+diff --git a/src/camel/providers/imapx/camel-imapx-server.h b/src/camel/providers/imapx/camel-imapx-server.h
+index 652bfd7..14855fc 100644
+--- a/src/camel/providers/imapx/camel-imapx-server.h
++++ b/src/camel/providers/imapx/camel-imapx-server.h
+@@ -203,6 +203,13 @@ CamelStream *	camel_imapx_server_get_message_sync
+ 						 const gchar *message_uid,
+ 						 GCancellable *cancellable,
+ 						 GError **error);
++gint		camel_imapx_server_get_messages_sync
++						(CamelIMAPXServer *is,
++						 CamelIMAPXMailbox *mailbox,
++						 CamelDataCache *message_cache,
++						 GPtrArray *message_uids,
++						 GCancellable *cancellable,
++						 GError **error);
+ gboolean	camel_imapx_server_copy_message_sync
+ 						(CamelIMAPXServer *is,
+ 						 CamelIMAPXMailbox *mailbox,

@@ -76,6 +76,7 @@ public class Mail.AiInbox.View : Gtk.Box {
         };
         Utils.follow_window_controls (header_bar, Gtk.PackType.END);
         header_bar.add_css_class (Granite.STYLE_CLASS_FLAT);
+        header_bar.add_css_class ("beside-divider");
         header_bar.pack_end (menu_button);
         header_bar.pack_end (refresh_button);
         header_bar.pack_end (updated_label);
@@ -529,6 +530,7 @@ public class Mail.AiInbox.View : Gtk.Box {
         var list = new Gtk.ListBox () {
             selection_mode = NONE
         };
+        list.add_css_class ("ai-topic-messages");
         foreach (var message in topic.refs.data) {
             var top = new Gtk.Box (HORIZONTAL, 12);
             var from = text (message.from, "ai-subject", false);

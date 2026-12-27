@@ -812,6 +812,74 @@ private void finds_the_inbox () {
     assert_null (Mail.AiInbox.Collector.inbox_in (drafts));
 }
 
+// Camel keeps whoever asks for a message waiting while it is being fetched, so the window must not ask
+private void asking_does_not_wait () {
+    var bodies = Path.build_filename (root, "imap.log.bodies");
+    // Before it arrives: Camel also downloads what is new in an inbox by itself
+    try {
+        FileUtils.set_contents (bodies, "3");
+    } catch (FileError e) {
+        error (e.message);
+    }
+    deliver_today ("Slow one", "Priya <priya@example.com>", "Takes a while to arrive.");
+    var session = Mail.Backend.Session.get_default ();
+    Camel.Folder? folder = null;
+    string? uid = null;
+    foreach (var account in session.get_accounts ()) {
+        var store = (Camel.Store) account.service;
+        store.get_folder.begin ("INBOX", 0, Priority.DEFAULT, null, (obj, res) => {
+            try {
+                var inbox = store.get_folder.end (res);
+                inbox.refresh_info.begin (Priority.DEFAULT, null, (o, r) => {
+                    try {
+                        inbox.refresh_info.end (r);
+                        folder = folder ?? (newest_of (inbox, "Slow one") != null ? inbox : null);
+                        uid = uid ?? newest_of (inbox, "Slow one");
+                    } catch (Error e) {
+                        error (e.message);
+                    }
+                });
+            } catch (Error e) {
+                error (e.message);
+            }
+        });
+    }
+    wait_for ("the new message", () => uid != null);
+
+    var fetched = false;
+    folder.get_message.begin (uid, Priority.DEFAULT, null, (obj, res) => {
+        try {
+            folder.get_message.end (res);
+        } catch (Error e) {
+            error (e.message);
+        }
+        fetched = true;
+    });
+    settle (500);
+
+    var message = new Mail.AiInbox.MessageRef ();
+    message.account_uid = folder.parent_store.uid;
+    message.folder = folder.full_name;
+    message.uid = uid;
+    var started = get_monotonic_time ();
+    var saved = new Mail.AiInbox.Downloader ().has (folder, message);
+    assert_cmpint ((int) (get_monotonic_time () - started), CompareOperator.LT, 500000);
+    assert_false (saved);
+    wait_for ("the message", () => fetched);
+    FileUtils.remove (bodies);
+}
+
+private string? newest_of (Camel.Folder folder, string subject) {
+    var uids = folder.dup_uids ();
+    for (int i = 0; i < uids.length; i++) {
+        var info = folder.get_message_info (uids[i]);
+        if (info != null && info.subject == subject) {
+            return uids[i];
+        }
+    }
+    return null;
+}
+
 private void ai_inbox () {
     var service = Mail.AiInbox.Service.get_default ();
     deliver_today ("Water bill due", "City <city@example.org>", "Your water bill of $62 is due on Friday.");
@@ -820,15 +888,28 @@ private void ai_inbox () {
     deliver_today ("Weekly newsletter", "Shop <news@example.net>", "Everything is half price.");
     deliver_today ("Lease", "Priya <priya@example.com>", "This one never downloads: the server keeps it.");
     Mail.AiInbox.Downloader.patience = 3;
+    // Small, so that there is more than one command's worth
+    Mail.AiInbox.Downloader.batch = 2;
 
     show_ai_inbox ();
     assert_false (service.enabled);
     wait_for ("the offer", () => button_labelled (ai_view (), "Turn On") != null);
     // Nothing was read before it was turned on
     assert_false ("take short notes" in slurp ("models.log"));
+    // A slow server answers each message late, so they are asked for side by side
+    var bodies = Path.build_filename (root, "imap.log.bodies");
+    try {
+        FileUtils.set_contents (bodies, "1");
+    } catch (FileError e) {
+        error (e.message);
+    }
     press (ai_view (), "Turn On");
     wait_for ("the to-dos", () => "Pay the water bill|" in texts (ai_view ()) && "Review the budget draft|" in texts (ai_view ()), 40);
     assert_true ("Topics to catch up on|" in texts (ai_view ()));
+    FileUtils.remove (bodies);
+    assert_true ("# 2 message bodies at once" in slurp ("imap.log"));
+    // And more than one with a command, through the provider built here
+    assert_true (logged ("UID FETCH [0-9]+,[0-9]+ \\(BODY\\.PEEK\\[\\]\\)"));
     assert_true ("take short notes" in slurp ("models.log"));
     assert_true ("sort a person's recent email" in slurp ("models.log"));
     assert_false ("\\nSubject: Weekly newsletter" in slurp ("models.log"));
@@ -1691,6 +1772,7 @@ private void add_scenarios () {
     Test.add_func ("/app/insert-link", inserting_links);
     Test.add_func ("/app/session-errors", errors_from_the_session);
     Test.add_func ("/app/ai-inbox/finds-the-inbox", finds_the_inbox);
+    Test.add_func ("/app/asking-does-not-wait", asking_does_not_wait);
     Test.add_func ("/app/ai-inbox", ai_inbox);
     Test.add_func ("/app/restart-with-a-slow-server", restart_with_a_slow_server);
     Test.add_func ("/app/closing", closing_the_window);
