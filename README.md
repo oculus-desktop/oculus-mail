@@ -3,7 +3,7 @@
 The mail app of Oculus Desktop (`com.oculusdesktop.mail`): conversations over Evolution Data Server, with optional
 help from the model that runs on your computer (Ask, search in plain words, hints for mail that may need a reply).
 
-Oculus Mail is a fork of [elementary Mail](https://github.com/elementary/mail), based on upstream commit `698f80e5`
+Oculus Mail originated as [elementary Mail](https://github.com/elementary/mail), has been heavily modified and is maintained by Oculus. It started from upstream commit `698f80e5`
 (after 8.0.2). It is versioned with the platform. Upstream changes are merged by hand:
 
 ```bash
